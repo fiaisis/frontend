@@ -142,6 +142,66 @@ export function getLimitsError(
   return undefined;
 }
 
+/** What the limits fields can say about one axis, and whether they can do anything to it. */
+export interface LimitsStatus {
+  /** False when the axis has no plain numeric scale to compare typed numbers against. */
+  canLimit: boolean;
+  /** Which part of the axis is being plotted, in words, to sit under the fields. */
+  detail: string;
+}
+
+/**
+ * Say what the fields have actually done to an axis. Refusing to plot something is one thing; doing
+ * nothing and keeping quiet about it is another, and looks exactly like the control being broken. The
+ * rules here mirror `cropToLimits`, which is what decides whether anything is cropped.
+ */
+export function describeLimits(
+  axisLabel: string,
+  values: ArrayLike<number> | undefined,
+  limits: AxisLimits,
+  binCount: number
+): LimitsStatus {
+  const extent = getExtent(values);
+
+  if (!values || values.length === 0) {
+    return {
+      canLimit: false,
+      detail: `${axisLabel} has no scale of its own to limit - it is plotted by index`,
+    };
+  }
+
+  if (values.length !== binCount) {
+    return {
+      canLimit: false,
+      detail: `${axisLabel} has ${values.length} scale values for ${binCount} pixels, so there is nothing to limit it by`,
+    };
+  }
+
+  if (!extent || Number.isNaN(extent[0]) || Number.isNaN(extent[1])) {
+    return {
+      canLimit: false,
+      detail: `${axisLabel} is not a plain list of numbers, so there is nothing to limit it by`,
+    };
+  }
+
+  if (!hasLimits(limits)) {
+    return { canLimit: true, detail: `all ${binCount} values, ${extent[0]} to ${extent[1]}` };
+  }
+
+  const indices = getCropIndices(values, limits);
+
+  if (!indices || indices[1] - indices[0] < 1) {
+    return { canLimit: true, detail: `all ${binCount} values - those limits do not window the axis` };
+  }
+
+  const [start, end] = indices;
+
+  return {
+    canLimit: true,
+    detail: `${end - start + 1} of ${binCount} values, ${values[start]} to ${values[end]}`,
+  };
+}
+
 type IndexRange = readonly [start: number, endInclusive: number];
 
 /** Take the elements of `ranges` that actually shorten their dimension. */

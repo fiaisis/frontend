@@ -7,6 +7,7 @@ import { MdFilterAlt, MdRestore } from 'react-icons/md';
 import {
   type AxisLimits,
   AUTO_LIMITS,
+  describeLimits,
   formatLimit,
   getExtent,
   getLimitsError,
@@ -36,6 +37,8 @@ export interface LimitsAxis {
   label: string;
   /** The axis scale itself; without it there is nothing to crop against. */
   values: ArrayLike<number> | undefined;
+  /** Pixels along this axis, which a scale has to match to be limitable. */
+  count: number;
 }
 
 interface Props {
@@ -67,10 +70,7 @@ const AxisLimitsControls: React.FC<Props> = ({
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const axes = useMemo(
-    () => [xAxis, yAxis].filter((axis): axis is LimitsAxis => axis !== undefined && axis.values !== undefined),
-    [xAxis, yAxis]
-  );
+  const axes = useMemo(() => [xAxis, yAxis].filter((axis): axis is LimitsAxis => axis !== undefined), [xAxis, yAxis]);
 
   if (!toolbarContainer || axes.length === 0) {
     return null;
@@ -133,6 +133,7 @@ const AxisLimitsControls: React.FC<Props> = ({
         {axes.map((axis) => {
           const axisLimits = limits[axis.path] ?? AUTO_LIMITS;
           const extent = getExtent(axis.values);
+          const status = describeLimits(axis.label, axis.values, axisLimits, axis.count);
           const error = BOUNDS.map((bound) => errors[draftKey(axis.path, bound)]).find(Boolean);
 
           return (
@@ -147,7 +148,7 @@ const AxisLimitsControls: React.FC<Props> = ({
                   Icon={MdRestore}
                   iconOnly
                   small
-                  disabled={!hasLimits(limits[axis.path])}
+                  disabled={!status.canLimit || !hasLimits(limits[axis.path])}
                   onClick={() => {
                     clearDraft(axis.path);
                     onLimitsChange(axis.path, AUTO_LIMITS);
@@ -171,6 +172,7 @@ const AxisLimitsControls: React.FC<Props> = ({
                         spellCheck={false}
                         autoComplete="off"
                         value={value}
+                        disabled={!status.canLimit}
                         placeholder={extent ? String(bound === 'min' ? extent[0] : extent[1]) : undefined}
                         data-modified={axisLimits[bound] !== null || undefined}
                         aria-label={`${BOUND_WORDS[bound]} ${axis.label} limit`}
@@ -192,6 +194,8 @@ const AxisLimitsControls: React.FC<Props> = ({
                   {error}
                 </Box>
               )}
+
+              <p className={styles.status}>{status.detail}</p>
             </div>
           );
         })}

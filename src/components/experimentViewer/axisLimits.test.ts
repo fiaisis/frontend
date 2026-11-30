@@ -6,6 +6,7 @@ import {
   AUTO_LIMITS,
   countWithin,
   cropToLimits,
+  describeLimits,
   formatLimit,
   getCropIndices,
   getExtent,
@@ -215,5 +216,46 @@ describe('cropToLimits', () => {
     const cropped = describeCrop({ xLimits: { min: 21, max: 31 } }); // only H = 30 is inside
 
     expect(cropped.cropped).toBe(false);
+  });
+});
+
+describe('describeLimits', () => {
+  const H = [10, 20, 30, 40];
+
+  test('says the whole axis is plotted while the limits are automatic', () => {
+    expect(describeLimits('H (rtu)', H, AUTO_LIMITS, 4)).toEqual({
+      canLimit: true,
+      detail: 'all 4 values, 10 to 40',
+    });
+  });
+
+  test('says which of the bins are being plotted', () => {
+    expect(describeLimits('H (rtu)', H, { min: 20, max: 30 }, 4)).toEqual({
+      canLimit: true,
+      detail: '2 of 4 values, 20 to 30',
+    });
+  });
+
+  test('says so when the limits window nothing, as the crop leaves the axis alone', () => {
+    expect(describeLimits('H (rtu)', H, { min: -100, max: 100 }, 4).detail).toContain('do not window the axis');
+    expect(describeLimits('H (rtu)', H, { min: 21, max: 31 }, 4).detail).toContain('do not window the axis');
+  });
+
+  test('says an axis plotted by index cannot be limited at all', () => {
+    expect(describeLimits('Row', undefined, { min: 1, max: 2 }, 4)).toEqual({
+      canLimit: false,
+      detail: 'Row has no scale of its own to limit - it is plotted by index',
+    });
+  });
+
+  test('says a scale that does not line up with its pixels cannot be limited', () => {
+    // A 2D scale, which H5Web hands over as one long list for a 4-pixel axis.
+    expect(describeLimits('H (rtu)', [10, 20, 30, 40, 10, 20, 30, 40], { min: 20, max: 30 }, 4).canLimit).toBe(false);
+  });
+
+  test('says a scale of nothing but NaNs cannot be limited', () => {
+    expect(describeLimits('H (rtu)', [NaN, NaN, NaN, NaN], { min: 20, max: 30 }, 4).detail).toContain(
+      'not a plain list of numbers'
+    );
   });
 });

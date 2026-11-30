@@ -16,11 +16,12 @@ import {
 } from '@h5web/shared/hdf5-models';
 import { type AxisMapping } from '@h5web/shared/nexus-models';
 import { type DimensionMapping } from '@h5web/shared/vis-models';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 
 import { type AxisDisplay, getAxisDisplays } from './axisLabels';
 import { type AxisLimits, cropToLimits, type LimitsByAxis } from './axisLimits';
 import AxisLimitsControls, { type LimitsAxis } from './AxisLimitsControls';
+import { limitsScope, useAxisLimits } from './axisLimitsStore';
 import FiaDimensionMapper from './FiaDimensionMapper';
 import { useDimMappingState } from '../../h5web/packages/app/src/dim-mapping-store';
 import { useDataContext } from '../../h5web/packages/app/src/providers/DataProvider';
@@ -65,7 +66,8 @@ export function getHeatmapVisKey(
 function getLimitsAxis(
   def: AxisDef | undefined,
   display: AxisDisplay | undefined,
-  values: ArrayValue<NumericType> | undefined
+  values: ArrayValue<NumericType> | undefined,
+  count: number
 ): LimitsAxis | undefined {
   if (!def) {
     return undefined;
@@ -74,7 +76,7 @@ function getLimitsAxis(
   const name = display?.short ?? def.label;
   const label = def.unit ? `${name} (${def.unit})` : name;
 
-  return { path: def.dataset.path, label, values: toNumArray(values) };
+  return { path: def.dataset.path, label, values: toNumArray(values), count };
 }
 
 interface VisProps {
@@ -159,8 +161,8 @@ function FiaHeatmapVis(props: VisProps): JSX.Element {
   const controls = (
     <AxisLimitsControls
       toolbarContainer={toolbarContainer}
-      xAxis={getLimitsAxis(xAxisDef, dimLabels[xDim], axisValues[xDim])}
-      yAxis={getLimitsAxis(yAxisDef, dimLabels[yDim], axisValues[yDim])}
+      xAxis={getLimitsAxis(xAxisDef, dimLabels[xDim], axisValues[xDim], dims[xDim])}
+      yAxis={getLimitsAxis(yAxisDef, dimLabels[yDim], axisValues[yDim], dims[yDim])}
       limits={limits}
       onLimitsChange={onLimitsChange}
     />
@@ -221,18 +223,17 @@ function FiaNxHeatmapContainer(props: VisContainerProps): JSX.Element {
   const { entity, toolbarContainer } = props;
   assertGroup(entity);
 
-  const { attrValuesStore } = useDataContext();
+  const { attrValuesStore, filepath } = useDataContext();
   const nxData = useNxData(entity);
 
   const { signalDef, axisDefs, auxDefs, defaultSlice, silxStyle } = nxData;
   const [selectedDef, setSelectedDef] = useState(signalDef);
   const { dataset: selectedDataset } = selectedDef;
 
-  // Typed axis limits, kept per axis scale so that each axis gets its own window.
-  const [limits, setLimits] = useState<LimitsByAxis>({});
-  const handleLimitsChange = useCallback((axisPath: string, axisLimits: AxisLimits): void => {
-    setLimits((prev) => ({ ...prev, [axisPath]: axisLimits }));
-  }, []);
+  /* Typed axis limits, one window per axis scale, kept outside the render tree: a live file being
+   * rewritten suspends this visualization while it is refetched, and state held in this component would
+   * be discarded along with it. See `axisLimitsStore.ts`. */
+  const [limits, handleLimitsChange] = useAxisLimits(limitsScope(filepath, selectedDef.dataset.path));
 
   assertMinDims(selectedDataset, 2);
   const { shape: dims } = selectedDataset;

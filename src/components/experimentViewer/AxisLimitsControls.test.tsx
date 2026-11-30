@@ -5,8 +5,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AUTO_LIMITS, type AxisLimits, type LimitsByAxis } from './axisLimits';
 import AxisLimitsControls, { type LimitsAxis } from './AxisLimitsControls';
 
-const X_AXIS: LimitsAxis = { path: '/S/H', label: 'H (rtu)', values: [10, 20, 30, 40] };
-const Y_AXIS: LimitsAxis = { path: '/S/E', label: 'Energy transfer (meV)', values: [0, 50, 100] };
+const X_AXIS: LimitsAxis = { path: '/S/H', label: 'H (rtu)', values: [10, 20, 30, 40], count: 4 };
+const Y_AXIS: LimitsAxis = {
+  path: '/S/E',
+  label: 'Energy transfer (meV)',
+  values: [0, 50, 100],
+  count: 3,
+};
 
 const field = (bound: 'lower' | 'upper', axis: LimitsAxis): HTMLElement =>
   screen.getByRole('textbox', { name: `${bound} ${axis.label} limit` });
@@ -68,10 +73,20 @@ describe('AxisLimitsControls', () => {
     expect(screen.queryByRole('button', { name: 'Limits' })).not.toBeInTheDocument();
   });
 
-  test('offers nothing when the plotted axes have no scales to crop', () => {
+  test('says why an axis cannot be limited, rather than quietly ignoring the fields', () => {
     renderControls({ xAxis: { ...X_AXIS, values: undefined }, yAxis: undefined });
+    openLimits();
 
-    expect(screen.queryByRole('button', { name: 'Limits' })).not.toBeInTheDocument();
+    expect(field('lower', X_AXIS)).toBeDisabled();
+    expect(screen.getByText(/H \(rtu\) has no scale of its own to limit/)).toBeInTheDocument();
+  });
+
+  test('says which part of each axis is being plotted', () => {
+    renderControls({ limits: { [X_AXIS.path]: { min: 20, max: 30 } } });
+    openLimits();
+
+    expect(screen.getByText('2 of 4 values, 20 to 30')).toBeInTheDocument();
+    expect(screen.getByText('all 3 values, 0 to 100')).toBeInTheDocument();
   });
 
   test('shows one pair of limits per plotted axis, hinting at the range of the data', () => {

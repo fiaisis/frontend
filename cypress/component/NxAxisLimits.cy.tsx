@@ -2,6 +2,7 @@ import { Box } from '@mui/material';
 import { mount } from 'cypress/react';
 import React from 'react';
 
+import { clearAxisLimits } from '../../src/components/experimentViewer/axisLimitsStore';
 import Viewer2D from '../../src/components/experimentViewer/Viewer2D';
 
 /**
@@ -213,6 +214,7 @@ describe('Axis limits and rescaling in the NeXus heatmap', () => {
   beforeEach(() => {
     cy.viewport(1400, 900);
     cy.clearLocalStorage();
+    clearAxisLimits(); // typed limits live outside the render tree, so they outlive a mount
 
     // The first mount of the run pulls the whole H5Web graph through Vite's dev server, which takes
     // far longer than a page load would in the deployed app.
@@ -254,6 +256,10 @@ describe('Axis limits and rescaling in the NeXus heatmap', () => {
     openLimits();
     typeLimit('lower', 'H (rtu)', '-5');
     typeLimit('upper', 'H (rtu)', '5');
+
+    // The menu says what it did, so a limit that changes nothing cannot pass for one that worked.
+    cy.contains('3 of 5 values, -5 to 5');
+
     cy.contains('button', 'Limits').click(); // close the menu again
 
     // H5Web's visible domain can reach past the data it is given (the empty margins of a ratio-locked
