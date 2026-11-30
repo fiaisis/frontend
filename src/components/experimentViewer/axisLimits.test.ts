@@ -8,10 +8,12 @@ import {
   cropToLimits,
   describeLimits,
   formatLimit,
+  getBinCentres,
   getCropIndices,
   getExtent,
   getLimitsError,
   hasLimits,
+  isOrdered,
   parseLimit,
 } from './axisLimits';
 
@@ -217,6 +219,60 @@ describe('cropToLimits', () => {
 
     expect(cropped.cropped).toBe(false);
   });
+
+  test('crops an axis whose scale is stored as bin edges', () => {
+    // Five edges bound four pixels whose centres are 10, 20, 30 and 40, so 12 to 32 takes the middle
+    // two - and hands back the three edges that bound them, not two.
+    const cropped = describeCrop({
+      axisValues: [AXIS_VALUES[0], [5, 15, 25, 35, 45]],
+      xLimits: { min: 12, max: 32 },
+    });
+
+    expect(cropped.cropped).toBe(true);
+    expect(cropped.dims).toEqual([3, 2]);
+    expect(cropped.axisValues[1]).toEqual([15, 25, 35]);
+    expect(cropped.value).toEqual([2, 3, 6, 7, 10, 11]);
+  });
+
+  test('leaves an axis alone when its scale does not run in order', () => {
+    // The live MERLIN polar axis wanders rather than climbing, so its first and last matching pixels
+    // would say nothing about what lies between them.
+    const cropped = describeCrop({
+      axisValues: [AXIS_VALUES[0], [40, 10, 30, 20]],
+      xLimits: { min: 20, max: 40 },
+    });
+
+    expect(cropped.cropped).toBe(false);
+  });
+});
+
+describe('getBinCentres', () => {
+  test('takes a scale of one value per pixel as it stands', () => {
+    expect(getBinCentres([10, 20, 30], 3)).toEqual({ centres: [10, 20, 30], isEdge: false });
+  });
+
+  test('midpoints a scale stored as bin edges', () => {
+    expect(getBinCentres([5, 15, 25, 35], 3)).toEqual({ centres: [10, 20, 30], isEdge: true });
+  });
+
+  test('refuses a scale that matches neither the pixels nor their edges', () => {
+    expect(getBinCentres([10, 20], 4)).toBeUndefined();
+    expect(getBinCentres([10, 20, 30, 40, 50, 60], 4)).toBeUndefined(); // a 2D scale, flattened
+    expect(getBinCentres(undefined, 4)).toBeUndefined();
+  });
+});
+
+describe('isOrdered', () => {
+  test('accepts a scale that runs either way, or stands still', () => {
+    expect(isOrdered([10, 20, 30])).toBe(true);
+    expect(isOrdered([30, 20, 10])).toBe(true);
+    expect(isOrdered([10, 10, 20])).toBe(true);
+  });
+
+  test('rejects a scale that turns back on itself', () => {
+    expect(isOrdered([90, 95, 92, 99])).toBe(false);
+    expect(isOrdered([1, 2, 2, 1])).toBe(false);
+  });
 });
 
 describe('describeLimits', () => {
@@ -225,14 +281,27 @@ describe('describeLimits', () => {
   test('says the whole axis is plotted while the limits are automatic', () => {
     expect(describeLimits('H (rtu)', H, AUTO_LIMITS, 4)).toEqual({
       canLimit: true,
-      detail: 'all 4 values, 10 to 40',
+      detail: 'all 4 pixels, 10 to 40',
     });
   });
 
   test('says which of the bins are being plotted', () => {
     expect(describeLimits('H (rtu)', H, { min: 20, max: 30 }, 4)).toEqual({
       canLimit: true,
-      detail: '2 of 4 values, 20 to 30',
+      detail: '2 of 4 pixels, plotting 20 to 30',
+    });
+  });
+
+  test('understands a scale stored as bin edges', () => {
+    expect(describeLimits('energy (meV)', [5, 15, 25, 35], { min: 12, max: 32 }, 3).detail).toBe(
+      '2 of 3 pixels, plotting 20 to 30'
+    );
+  });
+
+  test('says an axis that turns back on itself has no window to take', () => {
+    expect(describeLimits('polar', [90, 95, 92, 99], { min: 92, max: 95 }, 4)).toEqual({
+      canLimit: false,
+      detail: 'polar does not run in order - its 4 values wander from 90 to 99 - so it has no window to take',
     });
   });
 

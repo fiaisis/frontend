@@ -17,10 +17,16 @@ import Viewer2D from '../../src/components/experimentViewer/Viewer2D';
  * narrow strip and the x axis stretched far past the data — which is what `Keep ratio` and the typed
  * axis limits below are about.
  */
-const E = [0, 30, 60]; // meV
+const E = [0, 30, 60]; // meV, the centres of the three energy bins
+const E_EDGES = [-15, 15, 45, 75]; // ... and the four edges that bound them, as NeXus writes them
 const L = [0.5, 1.5, 2.5];
 const K = [-2, -1, 0, 1];
 const H = [-10, -5, 0, 5, 10];
+
+/** Scale handed to H5Web for each axis: `E` as edges, the rest as one value per bin. */
+const AXIS_VALUES: Record<string, number[]> = { E: E_EDGES, L, K, H };
+/** Bins along each axis, which is not the same as how many numbers describe it. */
+const BINS: Record<string, number> = { E: E.length, L: L.length, K: K.length, H: H.length };
 
 const FLOAT_TYPE = { class: 1, size: 4, order: 0 };
 
@@ -39,8 +45,6 @@ const stringAttr = (name: string, size = 16): Record<string, unknown> => ({
   type: stringType(size),
 });
 
-const AXIS_VALUES: Record<string, number[]> = { E, L, K, H };
-
 const axisMeta = (name: string): Record<string, unknown> => ({
   name,
   kind: 'dataset',
@@ -54,7 +58,7 @@ const axisMeta = (name: string): Record<string, unknown> => ({
 const signalMeta = (): Record<string, unknown> => ({
   name: 'S',
   kind: 'dataset',
-  shape: [E.length, L.length, K.length, H.length],
+  shape: [BINS.E, BINS.L, BINS.K, BINS.H],
   type: FLOAT_TYPE,
   chunks: null,
   filters: null,
@@ -145,9 +149,21 @@ const setAxis = (axis: 'x' | 'y', name: string): void => {
  */
 const expectAxisLabels = (axis: 'x' | 'y', check: (labels: number[]) => void, timeout = 10000): void => {
   cy.get('body', { timeout }).should(($body) => {
+    // The colour bar carries numbers too, on the same rows and columns as the axes, so the ticks are
+    // picked out by being outside the canvas on the side the axis is drawn: left of it for y, below
+    // it for x.
+    const canvas = $body.find('canvas')[0]?.getBoundingClientRect();
+
     const ticks = Array.from($body.find('svg text'))
       .map((el) => ({ text: (el.textContent ?? '').replace(/\u2212/g, '-').trim(), rect: el.getBoundingClientRect() }))
-      .filter((tick) => /^-?[\d.]+$/.test(tick.text));
+      .filter((tick) => /^-?[\d.]+$/.test(tick.text))
+      .filter((tick) =>
+        !canvas
+          ? true // eslint-disable-line no-nested-ternary
+          : axis === 'y'
+            ? tick.rect.right <= canvas.left + 1
+            : tick.rect.top >= canvas.bottom - 1
+      );
 
     expect(ticks.length, 'axis tick labels').to.be.greaterThan(0);
 
@@ -258,7 +274,7 @@ describe('Axis limits and rescaling in the NeXus heatmap', () => {
     typeLimit('upper', 'H (rtu)', '5');
 
     // The menu says what it did, so a limit that changes nothing cannot pass for one that worked.
-    cy.contains('3 of 5 values, -5 to 5');
+    cy.contains('3 of 5 pixels, plotting -5 to 5');
 
     cy.contains('button', 'Limits').click(); // close the menu again
 
@@ -272,6 +288,24 @@ describe('Axis limits and rescaling in the NeXus heatmap', () => {
 
     // and the crop is plotted as a heat map, not as a narrow strip in the middle of one
     expectPlottedWidth(0.7);
+  });
+
+  it('limits an axis whose scale is written as bin edges, the way NeXus energy axes are', () => {
+    mountNxHeatmap();
+    setAxis('y', 'E'); // four edges bound its three bins, which used to make it unlimitable
+
+    openLimits();
+    typeLimit('lower', 'E (meV)', '20');
+    typeLimit('upper', 'E (meV)', '70');
+
+    // 30 and 60 are the bins whose centres lie in 20 to 70; the lowest energy bin is outside it
+    cy.contains('2 of 3 pixels, plotting 30 to 60');
+
+    cy.contains('button', 'Limits').click();
+
+    expectAxisLabels('y', (labels) => {
+      expect(labels, 'the cropped energy axis').not.to.include(0);
+    });
   });
 
   it('remembers the limits of each axis separately, and says so when they miss', () => {

@@ -83,10 +83,62 @@ export function countWithin(values: ArrayLike<number>, limits: AxisLimits): numb
   return count;
 }
 
+/** An axis scale, reduced to one number per plotted pixel. */
+export interface BinCentres {
+  centres: number[];
+  /** True when the file gave one value per edge, so there are `binCount + 1` of them. */
+  isEdge: boolean;
+}
+
+/**
+ * The centre of each pixel along an axis, whether the file stores one value per bin or one value per
+ * edge — NeXus allows both, and energy axes are commonly written as edges. Returns `undefined` for a
+ * scale that matches neither, which is what a 2D scale (one long list for a whole grid of pixels) and
+ * an index axis both look like from here.
+ */
+export function getBinCentres(values: ArrayLike<number> | undefined, binCount: number): BinCentres | undefined {
+  if (!values || values.length === 0 || binCount < 1) {
+    return undefined;
+  }
+
+  if (values.length === binCount) {
+    return { centres: Array.from(values, Number), isEdge: false };
+  }
+
+  if (values.length === binCount + 1) {
+    const edges = Array.from(values, Number);
+    const centres = edges.slice(0, -1).map((edge, i) => (edge + edges[i + 1]) / 2);
+
+    return { centres, isEdge: true };
+  }
+
+  return undefined;
+}
+
+/** Whether an axis runs steadily up or steadily down, which is what makes a window along it meaningful. */
+export function isOrdered(values: ArrayLike<number>): boolean {
+  let ascending: boolean | undefined;
+
+  for (let i = 1; i < values.length; i += 1) {
+    const step = values[i] - values[i - 1];
+    if (Number.isNaN(step) || step === 0) {
+      continue;
+    }
+
+    if (ascending === undefined) {
+      ascending = step > 0;
+    } else if (ascending !== step > 0) {
+      return false; // the scale turns back on itself: pixel 100 is not beyond pixel 50
+    }
+  }
+
+  return true;
+}
+
 /**
  * Inclusive index window of the values inside the limits, or `undefined` when there is nothing to
- * crop. The first and last matching indices are used so that a descending — or not-quite-monotonic —
- * scale is still cropped as one rectangular block.
+ * crop. Both ends of a descending scale are found by scanning, but a scale that changes direction has
+ * no window to give: the caller is pointed at `isOrdered` for that.
  */
 export function getCropIndices(
   values: ArrayLike<number> | undefined,
@@ -161,8 +213,6 @@ export function describeLimits(
   limits: AxisLimits,
   binCount: number
 ): LimitsStatus {
-  const extent = getExtent(values);
-
   if (!values || values.length === 0) {
     return {
       canLimit: false,
@@ -170,12 +220,17 @@ export function describeLimits(
     };
   }
 
-  if (values.length !== binCount) {
+  const bins = getBinCentres(values, binCount);
+
+  if (!bins) {
     return {
       canLimit: false,
       detail: `${axisLabel} has ${values.length} scale values for ${binCount} pixels, so there is nothing to limit it by`,
     };
   }
+
+  const { centres } = bins;
+  const extent = getExtent(centres);
 
   if (!extent || Number.isNaN(extent[0]) || Number.isNaN(extent[1])) {
     return {
@@ -184,21 +239,29 @@ export function describeLimits(
     };
   }
 
-  if (!hasLimits(limits)) {
-    return { canLimit: true, detail: `all ${binCount} values, ${extent[0]} to ${extent[1]}` };
+  if (!isOrdered(centres)) {
+    return {
+      canLimit: false,
+      detail: `${axisLabel} does not run in order - its ${binCount} values wander from ${extent[0]} to ${extent[1]} - so it has no window to take`,
+    };
   }
 
-  const indices = getCropIndices(values, limits);
+  if (!hasLimits(limits)) {
+    return { canLimit: true, detail: `all ${binCount} pixels, ${extent[0]} to ${extent[1]}` };
+  }
+
+  const indices = getCropIndices(centres, limits);
 
   if (!indices || indices[1] - indices[0] < 1) {
-    return { canLimit: true, detail: `all ${binCount} values - those limits do not window the axis` };
+    return { canLimit: true, detail: `all ${binCount} pixels - those limits do not window the axis` };
   }
 
   const [start, end] = indices;
+  const window = getExtent(centres.slice(start, end + 1));
 
   return {
     canLimit: true,
-    detail: `${end - start + 1} of ${binCount} values, ${values[start]} to ${values[end]}`,
+    detail: `${end - start + 1} of ${binCount} pixels, plotting ${window?.[0]} to ${window?.[1]}`,
   };
 }
 
@@ -285,8 +348,9 @@ function getSlicedDimIndex(dimMapping: DimensionMapping, dim: number): number {
  *
  * Only the x and y dimensions are cropped, since the other dimensions are already fixed by the slice
  * sliders. An axis is left alone when it has no usable scale (a 2D scale, for instance, whose values
- * do not line up with a single row of pixels), when its limits are invalid, or when they would leave
- * fewer than two pixels.
+ * do not line up with a single row of pixels), when its scale does not run in order, when its limits
+ * are invalid, or when they would leave fewer than two pixels. Scales stored as bin edges — one value
+ * more than there are pixels, which is how energy axes are often written — are understood.
  */
 export function cropToLimits<T extends ArrayValue>(args: CropArgs<T>): CropResult<T> {
   const { value, dims, dimMapping, axisValues, xLimits = AUTO_LIMITS, yLimits = AUTO_LIMITS } = args;
@@ -308,12 +372,12 @@ export function cropToLimits<T extends ArrayValue>(args: CropArgs<T>): CropResul
       return [0, length - 1];
     }
 
-    const scale = toNumArray(axisValues[dim]);
-    if (!scale || scale.length !== dims[dim]) {
-      return [0, length - 1]; // not a 1D scale that lines up with this dimension
+    const bins = getBinCentres(toNumArray(axisValues[dim]), dims[dim]);
+    if (!bins || !isOrdered(bins.centres)) {
+      return [0, length - 1]; // no scale that lines up with this dimension, or none that runs in order
     }
 
-    const indices = getCropIndices(scale, limits);
+    const indices = getCropIndices(bins.centres, limits);
     return indices && indices[1] - indices[0] >= 1 ? indices : [0, length - 1];
   };
 
@@ -340,7 +404,10 @@ export function cropToLimits<T extends ArrayValue>(args: CropArgs<T>): CropResul
 
     const scale = axisValues[dim];
     if (scale) {
-      croppedAxisValues[dim] = sliceArray(scale, start, end + 1) as ArrayValue<NumericType>;
+      // A scale stored as edges has one value more than the axis has pixels, so the window has to take
+      // one edge more at the far end to cover the same bins.
+      const extra = getBinCentres(toNumArray(scale), dims[dim])?.isEdge ? 1 : 0;
+      croppedAxisValues[dim] = sliceArray(scale, start, end + 1 + extra) as ArrayValue<NumericType>;
     }
   });
 

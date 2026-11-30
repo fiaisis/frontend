@@ -9,6 +9,7 @@ import {
   AUTO_LIMITS,
   describeLimits,
   formatLimit,
+  getBinCentres,
   getExtent,
   getLimitsError,
   hasLimits,
@@ -117,7 +118,15 @@ const AxisLimitsControls: React.FC<Props> = ({
 
     const nextLimits: AxisLimits =
       bound === 'min' ? { min: parsed, max: otherValue } : { min: otherValue, max: parsed };
-    const error = getLimitsError(axis.label, axis.values, nextLimits);
+
+    // Compared against the centre of each pixel, whether the file stored one value per bin or one per
+    // edge; the fields are disabled for an axis with neither, so there is nothing to check against.
+    const bins = getBinCentres(axis.values, axis.count);
+    if (!bins) {
+      return;
+    }
+
+    const error = getLimitsError(axis.label, bins.centres, nextLimits);
 
     setErrors((prev) => ({ ...prev, [key]: error ?? '' }));
     if (!error) {

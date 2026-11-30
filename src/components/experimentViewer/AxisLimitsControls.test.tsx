@@ -85,8 +85,25 @@ describe('AxisLimitsControls', () => {
     renderControls({ limits: { [X_AXIS.path]: { min: 20, max: 30 } } });
     openLimits();
 
-    expect(screen.getByText('2 of 4 values, 20 to 30')).toBeInTheDocument();
-    expect(screen.getByText('all 3 values, 0 to 100')).toBeInTheDocument();
+    expect(screen.getByText('2 of 4 pixels, plotting 20 to 30')).toBeInTheDocument();
+    expect(screen.getByText('all 3 pixels, 0 to 100')).toBeInTheDocument();
+  });
+
+  test('limits an axis whose scale is written as bin edges', () => {
+    // Five edges, four pixels: what a NeXus energy axis usually looks like.
+    renderControls({ xAxis: { ...X_AXIS, values: [5, 15, 25, 35, 45] } });
+    openLimits();
+
+    expect(field('lower', X_AXIS)).toBeEnabled();
+    expect(screen.getByText('all 4 pixels, 10 to 40')).toBeInTheDocument();
+  });
+
+  test('refuses to window an axis whose scale does not run in order', () => {
+    renderControls({ xAxis: { ...X_AXIS, values: [40, 10, 30, 20] } });
+    openLimits();
+
+    expect(field('lower', X_AXIS)).toBeDisabled();
+    expect(screen.getByText(/H \(rtu\) does not run in order/)).toBeInTheDocument();
   });
 
   test('shows one pair of limits per plotted axis, hinting at the range of the data', () => {
