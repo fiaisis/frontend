@@ -37,6 +37,18 @@ describe('getAxisDisplay', () => {
     expect(getAxisDisplay(2, { short_name: '', long_name: '' })).toEqual({ short: 'D2', long: 'D2' });
   });
 
+  test('uses the name of the scale dataset when the file carries no names of its own', () => {
+    // Live MERLIN monitors write axes called `polar` and `energy` with no long_name, and H5Web prints
+    // that name as the axis title, so the button, the slider and the limits fields have to use it too.
+    expect(getAxisDisplay(0, {}, 'polar')).toEqual({ short: 'polar', long: 'polar' });
+    expect(getAxisDisplay(1, { units: 'meV' }, 'energy')).toEqual({ short: 'energy', long: 'energy' });
+  });
+
+  test('still prefers the dimension index when the dataset is only named after one', () => {
+    expect(getAxisDisplay(0, {}, 'D3')).toEqual({ short: 'D0', long: 'D0' });
+    expect(getAxisDisplay(3, {}, 'D0')).toEqual({ short: 'D3', long: 'D3' });
+  });
+
   test('ignores non-string attributes', () => {
     expect(getAxisDisplay(0, { short_name: 3, long_name: null })).toEqual({ short: 'D0', long: 'D0' });
   });
@@ -80,6 +92,14 @@ describe('getAxisDisplays', () => {
       undefined,
       { short: 'H', long: 'H (rtu)' },
     ]);
+  });
+
+  test('falls back to the name of an unnamed axis scale', () => {
+    const polar = { name: 'polar', path: '/entry/polar' };
+    const store = { get: vi.fn(() => ({})) } as unknown as AttrValuesStore;
+    const defs = [{ dataset: polar, label: 'polar' }] as unknown as (AxisDef | undefined)[];
+
+    expect(getAxisDisplays(defs, store)).toEqual([{ short: 'polar', long: 'polar' }]);
   });
 });
 
