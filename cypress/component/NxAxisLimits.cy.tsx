@@ -6,7 +6,7 @@ import { clearAxisLimits } from '../../src/components/experimentViewer/axisLimit
 import Viewer2D from '../../src/components/experimentViewer/Viewer2D';
 
 /**
- * Duc's MERLIN `S(Q,E)` file, shrunk to a handful of bins: a 4D NeXus signal over `E` (meV) and
+ * A MERLIN `S(Q,E)` map, shrunk to a handful of bins: a 4D NeXus signal over `E` (meV) and
  * `L`/`K`/`H` (rtu), which is what the NX heatmap plots with x = H and y = K by default. The scales
  * are the ones in `cypress/fixtures/nx-*.f32`; the signal itself is `1..5` repeating — non-zero
  * everywhere, so every plotted pixel is a colour rather than the white background of the plot.
@@ -187,8 +187,8 @@ const reach = (labels: number[]): number => Math.max(...labels.map(Math.abs));
 
 /**
  * Fraction of the canvas width the heat map itself covers, measured along its middle row: anything that
- * is not the white background is plotted data. This is the symptom as Duc saw it — a strip down the
- * middle of the plot rather than a heat map that fills it.
+ * is not the white background is plotted data. This is the reported symptom - a strip down the middle of
+ * the plot rather than a heat map that fills it.
  */
 const expectPlottedWidth = (minimum: number): void => {
   cy.get('canvas', { timeout: 20000 }).should(($canvas) => {
