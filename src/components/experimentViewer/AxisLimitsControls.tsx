@@ -1,6 +1,6 @@
 import { Btn, Menu, Separator } from '@h5web/lib';
 import { Box, useTheme } from '@mui/material';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MdFilterAlt, MdRestore } from 'react-icons/md';
 
@@ -58,6 +58,47 @@ const LIMIT_HINT = 'Leave empty (or type "auto") to let the data set this limit'
 
 const draftKey = (path: string, bound: Bound): string => `${path}:${bound}`;
 
+/**
+ * H5Web's own toolbar is portalled into the same bar as this control - after it, because the
+ * visualization mounts later than the container's extras - and its group of controls is right-aligned,
+ * which leaves this control stranded beside the visualization tabs instead of with the controls.
+ * Find that group so the limits can join it, and settle for the bar itself if the group is ever
+ * renamed, since a control in the wrong place is worth less than a control that still works.
+ */
+function useToolbarControls(bar: HTMLDivElement | undefined): HTMLElement | undefined {
+  const [controls, setControls] = useState<HTMLElement | undefined>();
+
+  useEffect(() => {
+    setControls(undefined);
+    if (!bar) {
+      return undefined;
+    }
+
+    /* CSS modules scope the class as `_controls_<hash>`, in dev and in the built bundle alike. */
+    const find = (): HTMLDivElement | undefined =>
+      Array.from(bar.querySelectorAll('div')).find((elem) => /(?:^|\s)_controls_/.test(elem.className));
+
+    const existing = find();
+    if (existing) {
+      setControls(existing);
+      return undefined;
+    }
+
+    const observer = new MutationObserver(() => {
+      const found = find();
+      if (found) {
+        setControls(found);
+        observer.disconnect();
+      }
+    });
+    observer.observe(bar, { childList: true, subtree: true });
+
+    return () => observer.disconnect();
+  }, [bar]);
+
+  return controls;
+}
+
 const AxisLimitsControls: React.FC<Props> = ({
   toolbarContainer,
   xAxis,
@@ -72,8 +113,32 @@ const AxisLimitsControls: React.FC<Props> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const axes = useMemo(() => [xAxis, yAxis].filter((axis): axis is LimitsAxis => axis !== undefined), [xAxis, yAxis]);
+  const controlsGroup = useToolbarControls(toolbarContainer);
+  const container = controlsGroup ?? toolbarContainer; // join H5Web's controls, or lead the bar alone
 
-  if (!toolbarContainer || axes.length === 0) {
+  /* H5Web decides which controls to fold into its overflow menu by adding up the widths of the ones it
+   * rendered itself, measured against the width of this group. This control is not one of its own, so
+   * nothing accounts for it and the group spills out to the left over the axis buttons instead. Ask the
+   * group for the room, as its own padding, and H5Web measures what is left and folds accordingly. */
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const group = controlsGroup;
+    const wrapper = wrapperRef.current;
+
+    if (!group || !wrapper) {
+      return undefined;
+    }
+
+    const previous = group.style.paddingLeft;
+    group.style.paddingLeft = `${wrapper.offsetWidth}px`;
+
+    return () => {
+      group.style.paddingLeft = previous;
+    };
+  }, [controlsGroup]);
+
+  if (!container || axes.length === 0) {
     return null;
   }
 
@@ -140,7 +205,7 @@ const AxisLimitsControls: React.FC<Props> = ({
   };
 
   return createPortal(
-    <div className={styles.wrapper}>
+    <div ref={wrapperRef} className={`${styles.wrapper}${controlsGroup ? ` ${styles.inControls}` : ''}`}>
       <Separator />
 
       <Menu label="Limits" Icon={MdFilterAlt}>
@@ -216,7 +281,7 @@ const AxisLimitsControls: React.FC<Props> = ({
         <p className={styles.hint}>Limits crop what is plotted; the colour bar still scales itself.</p>
       </Menu>
     </div>,
-    toolbarContainer
+    container
   );
 };
 

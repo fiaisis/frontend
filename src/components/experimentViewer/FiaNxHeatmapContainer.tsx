@@ -42,11 +42,6 @@ import { guessKeepRatio } from '../../h5web/packages/app/src/vis-packs/nexus/uti
 import VisBoundary from '../../h5web/packages/app/src/vis-packs/VisBoundary';
 import visualizerStyles from '../../h5web/packages/app/src/visualizer/Visualizer.module.css';
 
-/** The ends of a cropped axis scale, enough to tell one plotted window from another. */
-function edgeOf(values: ArrayValue<NumericType> | undefined): string {
-  return values && values.length > 0 ? `${values[0]}..${values[values.length - 1]}` : 'index';
-}
-
 /**
  * What the plot is keyed on: the signal and the pair of axes plotted along x and y.
  *
@@ -151,13 +146,6 @@ function FiaHeatmapVis(props: VisProps): JSX.Element {
     [value, dims, dimMapping, axisValues, xLimits, yLimits]
   );
 
-  /* A new window deserves a new fit: H5Web leaves its camera wherever the last one left it, which
-   * would otherwise show the crop off-centre, or still stretched over the range it was cropped from.
-   * Keying the plot on the window rebuilds the view, while leaving the toolbar — and the fields being
-   * typed in — alone. The window is described by the cropped shape and the ends of the cropped scales,
-   * so a limit that changes nothing (invalid, or wider than the data) does not flicker the plot. */
-  const viewKey = [croppedDims.join(','), edgeOf(croppedAxisValues[xDim]), edgeOf(croppedAxisValues[yDim])].join('|');
-
   const controls = (
     <AxisLimitsControls
       toolbarContainer={toolbarContainer}
@@ -175,7 +163,6 @@ function FiaHeatmapVis(props: VisProps): JSX.Element {
       <>
         {controls}
         <MappedComplexHeatmapVis
-          key={viewKey}
           value={croppedValue as ArrayValue<ComplexType>}
           dims={croppedDims}
           dimMapping={dimMapping}
@@ -198,7 +185,6 @@ function FiaHeatmapVis(props: VisProps): JSX.Element {
       {/* The shape of the dataset follows the crop, since that is what the fetched values now hold.
           Exporting still downloads the whole slice selection rather than the plotted window. */}
       <MappedHeatmapVis
-        key={viewKey}
         dataset={{ ...dataset, shape: croppedDims }}
         value={croppedValue as ArrayValue<NumericLikeType>}
         dimMapping={dimMapping}

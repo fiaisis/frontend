@@ -258,6 +258,31 @@ describe('Axis limits and rescaling in the NeXus heatmap', () => {
     ratioButton().should('have.attr', 'aria-pressed', 'true');
   });
 
+  it('sits with the other controls, immediately left of the intensity widget', () => {
+    mountNxHeatmap();
+
+    cy.contains('button', 'Limits')
+      .should('exist')
+      .then(($limits) => {
+        const limits = $limits[0];
+        const { left, right } = limits.getBoundingClientRect();
+        const group = limits.closest('[class*="_controls_"]');
+
+        expect(group, 'the limits sit inside the group of controls H5Web right-aligns').to.not.equal(null);
+
+        const tabs = document.querySelector('[role="tablist"]');
+        const tabsGap = tabs ? left - tabs.getBoundingClientRect().right : Number.POSITIVE_INFINITY;
+        const neighbourGap = Math.min(
+          ...Array.from((group as HTMLElement).children)
+            .filter((elem) => !elem.contains(limits))
+            .map((elem) => elem.getBoundingClientRect().left - right)
+            .filter((gap) => gap > -1)
+        );
+
+        expect(neighbourGap, 'distance to the control beside it').to.be.lessThan(tabsGap);
+      });
+  });
+
   it('crops the plotted window to typed axis limits', () => {
     mountNxHeatmap();
     setAxis('y', 'E'); // a ratio-free view, so the axes follow the data exactly

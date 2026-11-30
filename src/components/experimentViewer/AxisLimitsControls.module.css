@@ -5,6 +5,14 @@
   font-size: 0.875rem;
 }
 
+/* Inside H5Web's right-aligned group of controls, this one goes first: limits belong immediately left
+ * of the intensity widget (`DomainWidget`), whose colour-scale fields sit next to it - not out by the
+ * visualization tabs. */
+.inControls {
+  order: -1;
+  padding-right: 0.25rem;
+}
+
 .group {
   padding: 0.25rem 0.75rem;
 }

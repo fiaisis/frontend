@@ -87,6 +87,17 @@ describe('AxisLimitsControls', () => {
     expect(onLimitsChange).not.toHaveBeenCalled();
   });
 
+  test('joins the group of controls H5Web builds in the same bar', () => {
+    const bar = document.createElement('div');
+    const group = document.createElement('div');
+    group.className = '_controls_1a2b3_12'; // what the CSS module turns the toolbar's `.controls` into
+    bar.appendChild(group);
+
+    renderControls({ toolbarContainer: bar });
+
+    expect(group).toContainElement(screen.getByRole('button', { name: 'Limits' }));
+  });
+
   test('takes what is typed on an axis that does not run in order, and says why', () => {
     const { onLimitsChange } = renderControls({ xAxis: { ...X_AXIS, values: [40, 10, 30, 20] } });
     openLimits();
