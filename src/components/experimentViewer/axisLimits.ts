@@ -194,18 +194,21 @@ export function getLimitsError(
   return undefined;
 }
 
-/** What the limits fields can say about one axis, and whether they can do anything to it. */
+/** What the limits fields can say about one axis. */
 export interface LimitsStatus {
-  /** False when the axis has no plain numeric scale to compare typed numbers against. */
+  /** False when the axis has nothing the typed numbers can be compared against. */
   canLimit: boolean;
-  /** Which part of the axis is being plotted, in words, to sit under the fields. */
+  /** Short line kept under the fields: how much of the axis is being plotted. */
   detail: string;
+  /** In a sentence, why a typed window is not plotted; empty when it can be. */
+  reason: string;
 }
 
 /**
- * Say what the fields have actually done to an axis. Refusing to plot something is one thing; doing
- * nothing and keeping quiet about it is another, and looks exactly like the control being broken. The
- * rules here mirror `cropToLimits`, which is what decides whether anything is cropped.
+ * Say what the fields have done to an axis, and - when a typed window cannot be plotted - why. The
+ * short line is what stays on screen, so the explanation is only offered when an edit asks for
+ * something the axis cannot give: doing nothing and keeping quiet about it is indistinguishable from a
+ * broken control. The rules here mirror `cropToLimits`, which decides whether anything is cropped.
  */
 export function describeLimits(
   axisLabel: string,
@@ -213,47 +216,45 @@ export function describeLimits(
   limits: AxisLimits,
   binCount: number
 ): LimitsStatus {
+  const unusable = (detail: string, reason: string): LimitsStatus => ({ canLimit: false, detail, reason });
+
   if (!values || values.length === 0) {
-    return {
-      canLimit: false,
-      detail: `${axisLabel} has no scale of its own to limit - it is plotted by index`,
-    };
+    return unusable('index only', `${axisLabel} has no scale of its own to limit - it is plotted by index`);
   }
 
   const bins = getBinCentres(values, binCount);
 
   if (!bins) {
-    return {
-      canLimit: false,
-      detail: `${axisLabel} has ${values.length} scale values for ${binCount} pixels, so there is nothing to limit it by`,
-    };
+    return unusable(
+      'no scale',
+      `${axisLabel} has ${values.length} scale values for ${binCount} pixels, so there is nothing to limit it by`
+    );
   }
 
   const { centres } = bins;
   const extent = getExtent(centres);
 
   if (!extent || Number.isNaN(extent[0]) || Number.isNaN(extent[1])) {
-    return {
-      canLimit: false,
-      detail: `${axisLabel} is not a plain list of numbers, so there is nothing to limit it by`,
-    };
+    return unusable('no scale', `${axisLabel} is not a plain list of numbers, so there is nothing to limit it by`);
   }
 
   if (!isOrdered(centres)) {
-    return {
-      canLimit: false,
-      detail: `${axisLabel} does not run in order - its ${binCount} values wander from ${extent[0]} to ${extent[1]} - so it has no window to take`,
-    };
+    return unusable(
+      'not in order',
+      `${axisLabel} does not run in order - its ${binCount} values wander from ${extent[0]} to ${extent[1]} - so it has no window to take`
+    );
   }
 
+  const all = `${binCount} of ${binCount} px, ${extent[0]} to ${extent[1]}`;
+
   if (!hasLimits(limits)) {
-    return { canLimit: true, detail: `all ${binCount} pixels, ${extent[0]} to ${extent[1]}` };
+    return { canLimit: true, detail: all, reason: '' };
   }
 
   const indices = getCropIndices(centres, limits);
 
   if (!indices || indices[1] - indices[0] < 1) {
-    return { canLimit: true, detail: `all ${binCount} pixels - those limits do not window the axis` };
+    return { canLimit: true, detail: `${all} (all)`, reason: '' };
   }
 
   const [start, end] = indices;
@@ -261,7 +262,8 @@ export function describeLimits(
 
   return {
     canLimit: true,
-    detail: `${end - start + 1} of ${binCount} pixels, plotting ${window?.[0]} to ${window?.[1]}`,
+    detail: `${end - start + 1} of ${binCount} px, ${window?.[0]} to ${window?.[1]}`,
+    reason: '',
   };
 }
 

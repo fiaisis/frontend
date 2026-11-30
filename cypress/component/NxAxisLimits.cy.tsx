@@ -274,7 +274,7 @@ describe('Axis limits and rescaling in the NeXus heatmap', () => {
     typeLimit('upper', 'H (rtu)', '5');
 
     // The menu says what it did, so a limit that changes nothing cannot pass for one that worked.
-    cy.contains('3 of 5 pixels, plotting -5 to 5');
+    cy.contains('3 of 5 px, -5 to 5');
 
     cy.contains('button', 'Limits').click(); // close the menu again
 
@@ -299,7 +299,7 @@ describe('Axis limits and rescaling in the NeXus heatmap', () => {
     typeLimit('upper', 'E (meV)', '70');
 
     // 30 and 60 are the bins whose centres lie in 20 to 70; the lowest energy bin is outside it
-    cy.contains('2 of 3 pixels, plotting 30 to 60');
+    cy.contains('2 of 3 px, 30 to 60');
 
     cy.contains('button', 'Limits').click();
 

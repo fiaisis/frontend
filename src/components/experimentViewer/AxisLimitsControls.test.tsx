@@ -102,8 +102,8 @@ describe('AxisLimitsControls', () => {
     renderControls({ limits: { [X_AXIS.path]: { min: 20, max: 30 } } });
     openLimits();
 
-    expect(screen.getByText('2 of 4 pixels, plotting 20 to 30')).toBeInTheDocument();
-    expect(screen.getByText('all 3 pixels, 0 to 100')).toBeInTheDocument();
+    expect(screen.getByText('2 of 4 px, 20 to 30')).toBeInTheDocument();
+    expect(screen.getByText('3 of 3 px, 0 to 100')).toBeInTheDocument();
   });
 
   test('limits an axis whose scale is written as bin edges', () => {
@@ -112,7 +112,7 @@ describe('AxisLimitsControls', () => {
     openLimits();
 
     expect(field('lower', X_AXIS)).toBeEnabled();
-    expect(screen.getByText('all 4 pixels, 10 to 40')).toBeInTheDocument();
+    expect(screen.getByText('4 of 4 px, 10 to 40')).toBeInTheDocument();
   });
 
   test('shows one pair of limits per plotted axis, hinting at the range of the data', () => {

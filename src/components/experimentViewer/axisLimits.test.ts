@@ -278,52 +278,58 @@ describe('isOrdered', () => {
 describe('describeLimits', () => {
   const H = [10, 20, 30, 40];
 
-  test('says the whole axis is plotted while the limits are automatic', () => {
+  test('says how much of the axis is plotted, and asks for nothing', () => {
     expect(describeLimits('H (rtu)', H, AUTO_LIMITS, 4)).toEqual({
       canLimit: true,
-      detail: 'all 4 pixels, 10 to 40',
+      detail: '4 of 4 px, 10 to 40',
+      reason: '',
     });
   });
 
-  test('says which of the bins are being plotted', () => {
+  test('says which of the pixels are plotted once a window is set', () => {
     expect(describeLimits('H (rtu)', H, { min: 20, max: 30 }, 4)).toEqual({
       canLimit: true,
-      detail: '2 of 4 pixels, plotting 20 to 30',
+      detail: '2 of 4 px, 20 to 30',
+      reason: '',
     });
   });
 
   test('understands a scale stored as bin edges', () => {
-    expect(describeLimits('energy (meV)', [5, 15, 25, 35], { min: 12, max: 32 }, 3).detail).toBe(
-      '2 of 3 pixels, plotting 20 to 30'
-    );
-  });
-
-  test('says an axis that turns back on itself has no window to take', () => {
-    expect(describeLimits('polar', [90, 95, 92, 99], { min: 92, max: 95 }, 4)).toEqual({
-      canLimit: false,
-      detail: 'polar does not run in order - its 4 values wander from 90 to 99 - so it has no window to take',
-    });
+    expect(describeLimits('energy (meV)', [5, 15, 25, 35], { min: 12, max: 32 }, 3).detail).toBe('2 of 3 px, 20 to 30');
   });
 
   test('says so when the limits window nothing, as the crop leaves the axis alone', () => {
-    expect(describeLimits('H (rtu)', H, { min: -100, max: 100 }, 4).detail).toContain('do not window the axis');
-    expect(describeLimits('H (rtu)', H, { min: 21, max: 31 }, 4).detail).toContain('do not window the axis');
+    expect(describeLimits('H (rtu)', H, { min: -100, max: 100 }, 4).detail).toBe('4 of 4 px, 10 to 40 (all)');
+    expect(describeLimits('H (rtu)', H, { min: 21, max: 31 }, 4).detail).toBe('4 of 4 px, 10 to 40 (all)');
   });
 
-  test('says an axis plotted by index cannot be limited at all', () => {
-    expect(describeLimits('Row', undefined, { min: 1, max: 2 }, 4)).toEqual({
+  test('keeps the explanation for an axis that turns back on itself', () => {
+    expect(describeLimits('polar', [90, 95, 92, 99], { min: 92, max: 95 }, 4)).toEqual({
       canLimit: false,
-      detail: 'Row has no scale of its own to limit - it is plotted by index',
+      detail: 'not in order',
+      reason: 'polar does not run in order - its 4 values wander from 90 to 99 - so it has no window to take',
     });
   });
 
-  test('says a scale that does not line up with its pixels cannot be limited', () => {
-    // A 2D scale, which H5Web hands over as one long list for a 4-pixel axis.
-    expect(describeLimits('H (rtu)', [10, 20, 30, 40, 10, 20, 30, 40], { min: 20, max: 30 }, 4).canLimit).toBe(false);
+  test('keeps the explanation for an axis plotted by index', () => {
+    expect(describeLimits('Row', undefined, { min: 1, max: 2 }, 4)).toEqual({
+      canLimit: false,
+      detail: 'index only',
+      reason: 'Row has no scale of its own to limit - it is plotted by index',
+    });
   });
 
-  test('says a scale of nothing but NaNs cannot be limited', () => {
-    expect(describeLimits('H (rtu)', [NaN, NaN, NaN, NaN], { min: 20, max: 30 }, 4).detail).toContain(
+  test('says a scale that does not line up with its pixels cannot be windowed', () => {
+    // A 2D scale, which H5Web hands over as one long list for a 4-pixel axis.
+    const status = describeLimits('H (rtu)', [10, 20, 30, 40, 10, 20, 30, 40], { min: 20, max: 30 }, 4);
+
+    expect(status.canLimit).toBe(false);
+    expect(status.detail).toBe('no scale');
+    expect(status.reason).toContain('8 scale values for 4 pixels');
+  });
+
+  test('says a scale of nothing but NaNs cannot be windowed', () => {
+    expect(describeLimits('H (rtu)', [NaN, NaN, NaN, NaN], { min: 20, max: 30 }, 4).reason).toContain(
       'not a plain list of numbers'
     );
   });

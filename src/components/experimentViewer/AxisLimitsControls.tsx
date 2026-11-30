@@ -131,7 +131,7 @@ const AxisLimitsControls: React.FC<Props> = ({
      * for every NeXus heatmap, not an opinion about one instrument's axes. */
     const bins = getBinCentres(axis.values, axis.count);
     const status = describeLimits(axis.label, axis.values, nextLimits, axis.count);
-    const error = !bins || !status.canLimit ? status.detail : getLimitsError(axis.label, bins.centres, nextLimits);
+    const error = !bins || !status.canLimit ? status.reason : getLimitsError(axis.label, bins.centres, nextLimits);
 
     setErrors((prev) => ({ ...prev, [key]: error ?? '' }));
     if (!error) {
