@@ -73,12 +73,29 @@ describe('AxisLimitsControls', () => {
     expect(screen.queryByRole('button', { name: 'Limits' })).not.toBeInTheDocument();
   });
 
-  test('says why an axis cannot be limited, rather than quietly ignoring the fields', () => {
-    renderControls({ xAxis: { ...X_AXIS, values: undefined }, yAxis: undefined });
+  test('takes what is typed on an axis with no scale, and says why nothing was cropped', () => {
+    const { onLimitsChange } = renderControls({
+      xAxis: { ...X_AXIS, values: undefined },
+      yAxis: undefined,
+    });
     openLimits();
 
-    expect(field('lower', X_AXIS)).toBeDisabled();
-    expect(screen.getByText(/H \(rtu\) has no scale of its own to limit/)).toBeInTheDocument();
+    fireEvent.change(field('lower', X_AXIS), { target: { value: '20' } });
+
+    expect(field('lower', X_AXIS)).toHaveValue('20');
+    expect(screen.getByRole('alert')).toHaveTextContent('H (rtu) has no scale of its own to limit');
+    expect(onLimitsChange).not.toHaveBeenCalled();
+  });
+
+  test('takes what is typed on an axis that does not run in order, and says why', () => {
+    const { onLimitsChange } = renderControls({ xAxis: { ...X_AXIS, values: [40, 10, 30, 20] } });
+    openLimits();
+
+    fireEvent.change(field('lower', X_AXIS), { target: { value: '20' } });
+
+    expect(field('lower', X_AXIS)).toHaveValue('20');
+    expect(screen.getByRole('alert')).toHaveTextContent('H (rtu) does not run in order');
+    expect(onLimitsChange).not.toHaveBeenCalled();
   });
 
   test('says which part of each axis is being plotted', () => {
@@ -96,14 +113,6 @@ describe('AxisLimitsControls', () => {
 
     expect(field('lower', X_AXIS)).toBeEnabled();
     expect(screen.getByText('all 4 pixels, 10 to 40')).toBeInTheDocument();
-  });
-
-  test('refuses to window an axis whose scale does not run in order', () => {
-    renderControls({ xAxis: { ...X_AXIS, values: [40, 10, 30, 20] } });
-    openLimits();
-
-    expect(field('lower', X_AXIS)).toBeDisabled();
-    expect(screen.getByText(/H \(rtu\) does not run in order/)).toBeInTheDocument();
   });
 
   test('shows one pair of limits per plotted axis, hinting at the range of the data', () => {

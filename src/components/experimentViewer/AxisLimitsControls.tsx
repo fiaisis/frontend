@@ -119,14 +119,19 @@ const AxisLimitsControls: React.FC<Props> = ({
     const nextLimits: AxisLimits =
       bound === 'min' ? { min: parsed, max: otherValue } : { min: otherValue, max: parsed };
 
-    // Compared against the centre of each pixel, whether the file stored one value per bin or one per
-    // edge; the fields are disabled for an axis with neither, so there is nothing to check against.
-    const bins = getBinCentres(axis.values, axis.count);
-    if (!bins) {
+    if (!hasLimits(nextLimits)) {
+      setErrors((prev) => ({ ...prev, [key]: '' }));
+      onLimitsChange(axis.path, nextLimits); // both ends handed back to the data
       return;
     }
 
-    const error = getLimitsError(axis.label, bins.centres, nextLimits);
+    /* A field takes whatever the user types, whatever the file happens to say about that axis: the
+     * reason a window cannot be taken from a scale that does not line up with its pixels, or that does
+     * not run in order, is said here rather than enforced by disabling the control. This is a control
+     * for every NeXus heatmap, not an opinion about one instrument's axes. */
+    const bins = getBinCentres(axis.values, axis.count);
+    const status = describeLimits(axis.label, axis.values, nextLimits, axis.count);
+    const error = !bins || !status.canLimit ? status.detail : getLimitsError(axis.label, bins.centres, nextLimits);
 
     setErrors((prev) => ({ ...prev, [key]: error ?? '' }));
     if (!error) {
@@ -157,7 +162,7 @@ const AxisLimitsControls: React.FC<Props> = ({
                   Icon={MdRestore}
                   iconOnly
                   small
-                  disabled={!status.canLimit || !hasLimits(limits[axis.path])}
+                  disabled={!hasLimits(limits[axis.path])}
                   onClick={() => {
                     clearDraft(axis.path);
                     onLimitsChange(axis.path, AUTO_LIMITS);
@@ -181,7 +186,6 @@ const AxisLimitsControls: React.FC<Props> = ({
                         spellCheck={false}
                         autoComplete="off"
                         value={value}
-                        disabled={!status.canLimit}
                         placeholder={extent ? String(bound === 'min' ? extent[0] : extent[1]) : undefined}
                         data-modified={axisLimits[bound] !== null || undefined}
                         aria-label={`${BOUND_WORDS[bound]} ${axis.label} limit`}
