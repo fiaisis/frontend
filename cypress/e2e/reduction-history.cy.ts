@@ -215,6 +215,31 @@ describe('Reduction history page', () => {
     cy.contains('LOQ scoped reduction').should('be.visible');
   });
 
+  it('updates the footer and pagination when staff switch to View as user', () => {
+    cy.intercept('GET', /\/api\/jobs\/count\?.*$/, (req) => {
+      req.reply({ count: req.query.as_user === 'true' ? 0 : 104182 });
+    });
+    cy.intercept('GET', /\/api\/jobs\?.*$/, (req) => {
+      req.reply(req.query.as_user === 'true' ? [] : allJobsResponse);
+    });
+
+    cy.visitFia('/fia/reduction-history');
+    cy.contains('All instruments reduction').should('be.visible');
+    cy.get(paginationFooterSelector).should('contain.text', 'of 104182 reductions');
+
+    cy.get('button[aria-label="Filters"]').click();
+    cy.get('input[aria-label="View as user"]').click();
+    cy.get('[role="dialog"]').contains('button', 'Close').click();
+
+    cy.contains('No reductions found').should('be.visible');
+    cy.get(paginationFooterSelector).should('contain.text', 'Showing 0-0 of 0 reductions');
+    cy.get('nav[aria-label="Reduction history pages"] button[aria-label="Go to next page"]').should('be.disabled');
+
+    cy.get('[aria-label="Remove filter View as user"]').click();
+    cy.contains('All instruments reduction').should('be.visible');
+    cy.get(paginationFooterSelector).should('contain.text', 'of 104182 reductions');
+  });
+
   it('opens GEM configuration with its file upload controls', () => {
     cy.intercept('GET', /\/api\/instrument\/GEM\/jobs\/count\?.*$/, { count: 0 });
     cy.intercept('GET', /\/api\/instrument\/GEM\/jobs\?.*$/, []);
