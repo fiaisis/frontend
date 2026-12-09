@@ -186,6 +186,40 @@ describe('JobTable', () => {
     vi.restoreAllMocks();
   });
 
+  test.each([
+    ['ALL', '/jobs'],
+    ['LOQ', '/instrument/LOQ/jobs'],
+  ])('matches the %s count to the selected visibility', async (selectedInstrument, jobsPath) => {
+    vi.mocked(fiaApi.get).mockImplementation(async (url) => {
+      const request = new URL(String(url), 'http://localhost');
+      const asUser = request.searchParams.get('as_user') === 'true';
+      if (request.pathname === `${jobsPath}/count`) {
+        return { data: { count: asUser ? 0 : 35 } };
+      }
+      if (request.pathname === jobsPath) {
+        return { data: asUser ? [] : jobs };
+      }
+      return { data: {} };
+    });
+
+    const { rerender } = renderTable({ selectedInstrument });
+    await screen.findByText('Showing 1-25 of 35 reductions');
+
+    rerender(<JobTable {...defaultProps} selectedInstrument={selectedInstrument} asUser />);
+
+    await screen.findByText('No reductions found');
+    expect(screen.getByText('Showing 0-0 of 0 reductions')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Reduction history pages' })).getByRole('button', {
+        name: 'Go to next page',
+      })
+    ).toBeDisabled();
+
+    rerender(<JobTable {...defaultProps} selectedInstrument={selectedInstrument} />);
+    await screen.findByText('First reduction');
+    expect(screen.getByText('Showing 1-25 of 35 reductions')).toBeInTheDocument();
+  });
+
   test('loads instrument jobs and wires the table controls', async () => {
     const user = userEvent.setup();
     const handleSort = vi.fn();
@@ -216,7 +250,7 @@ describe('JobTable', () => {
     await waitForLoadedJobs();
     expect(screen.getByText('Second reduction')).toBeInTheDocument();
     expect(fiaApi.get).toHaveBeenCalledWith(expect.stringContaining('/instrument/LOQ/jobs?limit=25&offset=0'));
-    expect(fiaApi.get).toHaveBeenCalledWith('/instrument/LOQ/jobs/count?filters={}');
+    expect(fiaApi.get).toHaveBeenCalledWith('/instrument/LOQ/jobs/count?filters={}&as_user=false');
     expect(fiaApi.get).toHaveBeenCalledWith('/jobs/runners');
     expect(screen.getByText('Showing 1-25 of 35 reductions')).toBeInTheDocument();
     expect(screen.getByTestId('reduction-history-pagination-footer')).toContainElement(
