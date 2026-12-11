@@ -48,7 +48,19 @@ vi.mock('../components/imat/ImatStackJobTree', () => ({
 
 vi.mock('../lib/api', () => ({
   fiaApi: { get: vi.fn() },
-  h5Api: { get: vi.fn() },
+  h5Api: { get: vi.fn(), head: vi.fn() },
+}));
+
+/**
+ * The 3D panel is replaced by a readout of the loading state. Its own behaviour is tested where it lives, next
+ * to the renderer it drives; here the question is whether the page asks for the right thing at the right time.
+ */
+vi.mock('../components/imat/volume/ImatVolumePanel', () => ({
+  default: ({
+    volume,
+  }: {
+    volume: { availability: string; status: string; hint?: string | null; message?: string | null };
+  }) => <div data-testid="volume-panel">{`availability=${volume.availability} status=${volume.status}`}</div>,
 }));
 
 const makeJob = (id: number, experimentNumber: number, filename = `IMAT${id}.raw`): Job => ({
@@ -98,6 +110,78 @@ const renderViewer = (path: string): ReturnType<typeof render> =>
       </Route>
     </MemoryRouter>
   );
+
+/** The dataset shapes and attributes a real 3D preview would answer with. */
+function serveVolumeAsset(): void {
+  vi.mocked(h5Api.head).mockImplementation(async (url) => {
+    if (url === '/imat/volume') return { status: 200, headers: { 'content-length': '16' } };
+    throw new Error(`Unexpected HEAD: ${url}`);
+  });
+
+  const existingGet = vi.mocked(h5Api.get).getMockImplementation();
+  vi.mocked(h5Api.get).mockImplementation(async (url: string, config?: unknown) => {
+    const params = ((config as { params?: Record<string, string> })?.params ?? {}) as Record<string, string>;
+    if (url === '/attr') {
+      if (params.path === '/entry/data/tomography') {
+        return {
+          status: 200,
+          data: {
+            source_shape: [8, 8, 8],
+            downsample: [1, 1, 1],
+            scale_offset: 30000,
+            scale_factor: 1,
+            window_low: 30500,
+            window_high: 30900,
+            invert_density: 1,
+            background: 30700,
+            background_fraction: 0.5,
+            surface_level: 30900,
+            min: 30000,
+            max: 31000,
+            p01: 30100,
+            p50: 30700,
+            p99: 30950,
+          },
+        };
+      }
+      if (params.path === '/entry/data/tomography_preview') {
+        return { status: 200, data: { downsample: [2, 2, 2], scale_offset: 30000, scale_factor: 1 } };
+      }
+      if (params.path === '/entry/provenance') return { status: 200, data: { reconstructed: 1, run_number: 42 } };
+      return { status: 200, data: { level: 30900, step: 4, smoothing_sigma: 1 } };
+    }
+    if (url === '/meta') {
+      return {
+        status: 200,
+        data: {
+          children: [
+            { name: 'tomography', shape: [2, 2, 2] },
+            { name: 'tomography_preview', shape: [2, 2, 2] },
+          ],
+        },
+      };
+    }
+    if (url === '/data') {
+      const values = params.path.includes('counts') ? new Uint32Array(4) : new Float32Array(5);
+      return { status: 200, data: values.buffer };
+    }
+    if (url === '/imat/volume') {
+      const bytes = params.dataset.includes('surface') ? new Float32Array(3) : new Uint16Array(8);
+      return {
+        status: 200,
+        data: bytes.buffer,
+        headers: { 'x-volume-dtype': params.dataset.includes('surface') ? '' : 'uint16' },
+      };
+    }
+    if (String(url).startsWith('/find_file/')) {
+      // The preview is found by name; the run directory lookup keeps returning the plain directory.
+      return params.filename?.endsWith('_3d.nxs')
+        ? { status: 200, data: `/data/imat/run-42/${params.filename}` }
+        : { status: 200, data: '/data/imat' };
+    }
+    return existingGet ? existingGet(url, config as never) : Promise.reject(new Error(`Unexpected H5 request: ${url}`));
+  });
+}
 
 const mockStackResponses = (): void => {
   vi.mocked(h5Api.get).mockImplementation(async (url) => {
@@ -320,10 +404,12 @@ describe('IMATViewer stack selection', () => {
 
     resolveFirstDirectory?.({ data: '/data/old' });
     await waitFor(() => {
+      // `vi.mocked` gives the axios config the generic's default of unknown, and the repo does not typecheck
+      // test files in CI, so the shape this assertion cares about is stated rather than inferred.
       const listedPaths = vi
         .mocked(h5Api.get)
         .mock.calls.filter(([url]) => url === '/imat/list-images')
-        .map(([, options]) => options?.params.path);
+        .map(([, options]) => (options as { params: { path: string } } | undefined)?.params.path);
       expect(listedPaths).toEqual(['/data/new/run-2']);
     });
   });
@@ -363,5 +449,129 @@ describe('IMATViewer stack selection', () => {
     expect(screen.getByRole('button', { name: 'fit' })).toBeDisabled();
     expect(h5Api.get).not.toHaveBeenCalled();
     expect(screen.getByTestId('location').textContent).toBe('/reduction-history/IMAT/stack-viewer?jobId=3');
+  });
+});
+
+describe('IMATViewer 2D | 3D toggle', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    treeJob.get.mockReturnValue(makeJob(42, 4242, 'IMAT00000042.raw'));
+    mockStackResponses();
+    serveVolumeAsset();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  // Whichever viewer the saved preference or the URL chose is what should appear once a run is selected.
+  const selectStack = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
+    await user.click(screen.getByRole('button', { name: 'Select another stack' }));
+    expect(await screen.findByTestId(/heatmap|volume-panel/)).toBeInTheDocument();
+  };
+
+  test('starts in 2D and asks the volume route for nothing, even though a preview exists', async () => {
+    const user = userEvent.setup();
+    renderViewer('/reduction-history/IMAT/stack-viewer?jobId=2&experiment=2222');
+    await selectStack(user);
+
+    expect(screen.getByRole('button', { name: '2D' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('volume-panel')).not.toBeInTheDocument();
+
+    // Looking up the preview is fine; fetching voxels while the user is in 2D is not.
+    await waitFor(() =>
+      expect(
+        vi.mocked(h5Api.get).mock.calls.some(([url]) => typeof url === 'string' && url.startsWith('/find_file/'))
+      ).toBe(true)
+    );
+    expect(vi.mocked(h5Api.get).mock.calls.filter(([url]) => url === '/imat/volume')).toHaveLength(0);
+    expect(vi.mocked(h5Api.head).mock.calls.filter(([url]) => url === '/imat/volume')).toHaveLength(0);
+  });
+
+  test('switching to 3D loads the preview through the volume route and records the choice', async () => {
+    const user = userEvent.setup();
+    renderViewer('/reduction-history/IMAT/stack-viewer?jobId=2&experiment=2222');
+    await selectStack(user);
+
+    await user.click(screen.getByRole('button', { name: '3D' }));
+
+    const panel = await screen.findByTestId('volume-panel');
+    await waitFor(() => expect(panel.textContent).toContain('status=ready'));
+
+    const asked = vi.mocked(h5Api.get).mock.calls.filter(([url]) => url === '/imat/volume');
+    expect(asked.length).toBeGreaterThan(0);
+    asked.forEach(([, config]) => {
+      const params = (config as { params: Record<string, string> }).params;
+      // The permission middleware identifies the experiment from `file`, so the RB segment has to survive.
+      expect(params.file).toContain('IMAT00000042_3d.nxs');
+    });
+
+    expect(window.localStorage.getItem('fia.imat.viewerMode')).toBe('3d');
+  });
+
+  test('switching back to 2D stops showing the volume and updates the URL', async () => {
+    const user = userEvent.setup();
+    renderViewer('/reduction-history/IMAT/stack-viewer?jobId=2&experiment=2222');
+    await selectStack(user);
+
+    await user.click(screen.getByRole('button', { name: '3D' }));
+    await screen.findByTestId('volume-panel');
+
+    // The toggle at the top is the only way out of the volume, so it has to carry the way back as well as the
+    // way in - including clearing `view=3d`, which is what makes a shared URL honest.
+    await user.click(screen.getByRole('button', { name: '2D' }));
+
+    expect(screen.queryByTestId('volume-panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('heatmap')).toBeInTheDocument();
+    expect(screen.getByTestId('location').textContent).not.toContain('view=3d');
+  });
+
+  test('a run with no preview says so rather than showing an empty viewer', async () => {
+    const user = userEvent.setup();
+    vi.mocked(h5Api.get).mockImplementation(async (url: string, config?: unknown) => {
+      const params = ((config as { params?: Record<string, string> })?.params ?? {}) as Record<string, string>;
+      if (String(url).startsWith('/find_file/')) {
+        // find_file answers 400 when the file does not exist, which is the normal answer for an old run.
+        return params.filename?.endsWith('_3d.nxs') ? { status: 400, data: '' } : { status: 200, data: '/data/imat' };
+      }
+      if (url === '/imat/list-images') return { status: 200, data: ['frame-1.tif'] };
+      if (url === '/imat/image') {
+        return {
+          status: 200,
+          data: new Uint16Array([1, 2, 3, 4]).buffer,
+          headers: { 'x-image-width': '2', 'x-image-height': '2', 'x-original-width': '2', 'x-original-height': '2' },
+        };
+      }
+      throw new Error(`Unexpected H5 request: ${url}`);
+    });
+
+    renderViewer('/reduction-history/IMAT/stack-viewer?jobId=2&experiment=2222');
+    await selectStack(user);
+
+    await user.click(screen.getByRole('button', { name: '3D' }));
+
+    const panel = await screen.findByTestId('volume-panel');
+    expect(panel.textContent).toContain('availability=missing');
+    expect(vi.mocked(h5Api.head).mock.calls.filter(([url]) => url === '/imat/volume')).toHaveLength(0);
+  });
+
+  test('a shared link that asks for 3D is honoured', async () => {
+    const user = userEvent.setup();
+    renderViewer('/reduction-history/IMAT/stack-viewer?jobId=2&experiment=2222&view=3d');
+    await selectStack(user);
+
+    expect(await screen.findByTestId('volume-panel')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('the saved preference survives a new visit that does not mention a view', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem('fia.imat.viewerMode', '3d');
+    renderViewer('/reduction-history/IMAT/stack-viewer?jobId=2&experiment=2222');
+    await selectStack(user);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'true'));
   });
 });
