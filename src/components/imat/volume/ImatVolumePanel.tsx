@@ -7,7 +7,7 @@ import { suggestWindow, voxelShare } from './intensityModel';
 import IntensityWindowPanel from './IntensityWindowPanel';
 import { applyProgress, applyUpload, emptyAccount } from './loadingModel';
 import { DEFAULT_RENDER_SETTINGS, VolumeRenderer } from './renderer';
-import { floatDomainToStored, formatDomainValue, storedToFloat } from './scale';
+import { floatDomainToStored, formatDomainValue } from './scale';
 import { sliceDisplayRange, sliceFraction, sliceIndexFromFraction } from './slicePlane';
 import SliceScrubber from './SliceScrubber';
 import VolumeLoadingBar from './VolumeLoadingBar';
@@ -125,27 +125,32 @@ const ImatVolumePanel: React.FC<ImatVolumePanelProps> = ({ volume, chrome, runLa
   );
   const dataDomain = React.useMemo<Domain>(() => asset?.meta.dataDomain ?? [0, 1], [asset]);
 
-  // The histogram is counted in the texture's 16-bit units while the window, the axis and the slider are all
-  // in the reconstruction's float units. Put it on the same scale as them before anything compares the two:
-  // an asset with a scale factor would otherwise have its bars drawn along the wrong axis.
+  // The histogram is counted in the reconstruction's own units, not in the texture's 16-bit storage units, and
+  // the asset's `edges` dataset says so: it runs from `min` to `max` rather than from 0 to 65535, which is what
+  // `VolumeHistogram` in `types.ts` documents too. Leaving it alone is correct, and it used not to be. This
+  // used to run every edge through `storedToFloat`, which is right once and a double conversion twice: on
+  // `IMAT00041047` that squeezed 1024 bins spanning 0.023 into an interval 8e-9 wide, so the whole distribution
+  // drew on one pixel of the axis. The voxels are the only thing in the asset that is in stored units, and the
+  // window is converted to them at the renderer boundary below.
   const histogram = React.useMemo<VolumeHistogram | null>(() => {
     const raw = asset?.histogram;
     if (!raw || raw.counts.length === 0) return null;
-    return { counts: raw.counts, edges: Float32Array.from(raw.edges, (edge) => storedToFloat(edge, scale)) };
-  }, [asset, scale]);
+    return { counts: raw.counts, edges: Float32Array.from(raw.edges) };
+  }, [asset]);
 
   const air = React.useMemo<AirInfo | null>(
     () =>
       asset
         ? {
-            value: storedToFloat(asset.meta.background, scale),
+            // Same story as the histogram: the writer measures the medium on the values it is about to write.
+            value: asset.meta.background,
             fraction: asset.meta.backgroundFraction,
             // The writer flips the display when dense material is dimmer than the medium, which is the same
             // fact as which side of the air the sample is on.
             sampleAbove: !asset.meta.invert,
           }
         : null,
-    [asset, scale]
+    [asset]
   );
 
   const auto = React.useMemo<WindowSuggestion | null>(

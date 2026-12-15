@@ -200,6 +200,47 @@ function makeAsset(): VolumeAsset {
   };
 }
 
+/**
+ * `IMAT00041047`: the same asset as `makeAsset`, in the units a rescaled reconstruction arrives in.
+ *
+ * Mantid Imaging rescales a reconstruction onto its storage dtype on the way out and records the offset and
+ * slope in `image.json`, which the writer copies onto the volume dataset. Everything the panel reads - min,
+ * max, window, background, histogram edges - therefore comes back between -0.009 and +0.014, with a scale
+ * factor of 3.5e-7 beside it waiting to be applied to the voxels and to nothing else.
+ */
+function makeRescaledAsset(): VolumeAsset {
+  const base = makeAsset();
+  const min = -0.00867953;
+  const max = 0.01435402;
+  const span = max - min;
+  const bin = (value: number): number => Math.min(1023, Math.floor(((value - min) / span) * 1024));
+  const counts = new Uint32Array(1024);
+  counts[bin(-0.00234324)] = 620; // 62 % of the volume is the medium around the sample
+  for (let value = -0.0022; value <= -0.0011; value += 0.00002) counts[bin(value)] += 18;
+
+  return {
+    ...base,
+    file: 'IMAT/RBNumber/RB2630531/autoreduced/run-41047/IMAT00041047_3d.nxs',
+    meta: {
+      ...base.meta,
+      scaleOffset: -0.008679531,
+      scaleFactor: 3.5146954e-7,
+      window: [-0.00234324, -0.00122029],
+      dataDomain: [min, max],
+      invert: false,
+      background: -0.00234324,
+      backgroundFraction: 0.62,
+      min,
+      p01: -0.00234324,
+      p50: -0.0021,
+      p99: -0.0011,
+      max,
+      runNumber: 41047,
+    },
+    histogram: { counts, edges: Float32Array.from({ length: 1025 }, (_, i) => min + (span * i) / 1024) },
+  };
+}
+
 function makeState(overrides: Partial<VolumeViewState> = {}): VolumeViewState {
   const asset = makeAsset();
   return {
@@ -380,6 +421,31 @@ describe('ImatVolumePanel', () => {
     // Run detection books the job against the newest run in the window, so a Flat_After run can hold a
     // reconstruction of the tomographic series whose normalisation it changed. The strip has to say so.
     expect(screen.getByText('Scan_2~1-2/Tomo')).toBeInTheDocument();
+  });
+
+  test('plots a rescaled reconstruction along the axis the asset describes, not along the storage units', () => {
+    // The histogram's edges and the medium's value come back from the asset in the reconstruction's float units,
+    // while the voxels come back as 16-bit storage values. Running the first two through the voxels' conversion
+    // too - which this panel used to do - is right once and wrong twice: on `IMAT00041047` it squeezed 1024 bins
+    // spanning 0.023 into an interval 8e-9 wide, so the entire distribution drew on one pixel of the axis and
+    // nothing about the histogram could be trusted. Bar positions are the observable: spread means the edges
+    // were taken as given, a single column means they were converted again.
+    const asset = makeRescaledAsset();
+    const { container } = render(
+      <ImatVolumePanel
+        volume={makeState({ asset, levels: [{ name: 'volume', level: asset.volume }] })}
+        chrome={CHROME}
+        runLabel="IMAT00041047"
+      />
+    );
+
+    const bars = Array.from(container.querySelectorAll('[data-testid="voxel-histogram"] rect'))
+      // The window band and the edge markers are rects too; the bars are the narrow ones.
+      .filter((rect) => Number(rect.getAttribute('width')) < 8)
+      .map((rect) => Math.round(Number(rect.getAttribute('x'))));
+
+    expect(bars.length).toBeGreaterThan(0);
+    expect(new Set(bars).size).toBeGreaterThan(5);
   });
 
   test('renders the intensity histogram the reduction stored, rather than measuring the voxels', () => {
