@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest';
 import {
   STORED_MAX,
   STORED_MIN,
+  boundToText,
   domainFraction,
   floatDomainToStored,
   floatToStored,
   formatDomainValue,
+  formatWindowDomain,
   storedDomainToFloat,
   storedToFloat,
+  windowDecimals,
 } from './scale';
 
 import type { VoxelScale } from './scale';
@@ -88,18 +91,68 @@ describe('domainFraction', () => {
 });
 
 describe('formatDomainValue', () => {
-  it('keeps roughly three significant digits either side of the thresholds', () => {
-    // The window readout sits in a narrow column, so precision is traded for width at fixed magnitudes.
+  it('keeps three significant digits whatever the asset is measured in', () => {
+    // Three significant digits rather than a fixed width: a photon-counting run and a reconstruction that
+    // Mantid Imaging rescaled onto its storage dtype differ by four orders of magnitude, and no one width of
+    // decimals describes both. The readout sits in a narrow column, which is what three digits are for.
     expect(formatDomainValue(1234.567)).toBe('1235');
-    expect(formatDomainValue(999.9)).toBe('999.9');
-    expect(formatDomainValue(10)).toBe('10.0');
+    expect(formatDomainValue(65535)).toBe('65535');
+    expect(formatDomainValue(999.9)).toBe('1000'); // three digits of 999.9 is 1.00e3, not a fourth digit
+    expect(formatDomainValue(10)).toBe('10');
     expect(formatDomainValue(9.991)).toBe('9.99');
-    expect(formatDomainValue(0)).toBe('0.00');
+  });
+
+  it('keeps three significant digits below one, where a fixed width printed zero', () => {
+    // The regression. `IMAT00041047` has a window of -0.002343 to -0.001220 and every bound of it displayed as
+    // "-0.00", in the readout, on the histogram axis, in the auto-fit reason - and in the number field, which
+    // then offered "0" back as an edit that `clampWindow` accepted.
+    expect(formatDomainValue(0.0013)).toBe('0.0013');
+    expect(formatDomainValue(-0.00122029)).toBe('-0.00122');
+    expect(formatDomainValue(-0.111247)).toBe('-0.111');
+    expect(formatDomainValue(1.5e-5)).toBe('0.000015');
+  });
+
+  it('switches to exponentials rather than a column of zeros or an ocean of digits', () => {
+    expect(formatDomainValue(1e-9)).toBe('1.00e-9');
+    expect(formatDomainValue(2.5e9)).toBe('2.50e+9');
+  });
+
+  it('formats zero and a value it cannot place', () => {
+    expect(formatDomainValue(0)).toBe('0');
+    expect(formatDomainValue(NaN)).toBe('\u2013');
   });
 
   it('formats negatives at the same width as positives', () => {
     expect(formatDomainValue(-1234.567)).toBe('-1235');
     expect(formatDomainValue(-9.991)).toBe('-9.99');
+    expect(formatDomainValue(-0.0013)).toBe('-0.0013');
+  });
+});
+
+describe('windowDecimals', () => {
+  it('resolves about four significant digits of the span, whatever size the span is', () => {
+    expect(windowDecimals([-0.0111, 0.0157])).toBe(5); // span 0.027 - the rescaled reconstructions
+    expect(windowDecimals([-0.114502, -0.107177])).toBe(6); // span 0.0073 - `IMAT00041014`
+    expect(windowDecimals([0, 65535])).toBe(0); // a photon-counting asset wants no decimals at all
+    expect(windowDecimals([5, 5])).toBe(2); // degenerate range: hold still rather than multiply digits
+  });
+});
+
+describe('formatWindowDomain', () => {
+  it('shows both bounds to the same decimals, because the pair is what gets read', () => {
+    expect(formatWindowDomain([-0.002343, -0.00122])).toBe('-0.002343 to -0.001220');
+    expect(formatWindowDomain([1200.4, 5200.9])).toBe('1200 to 5201');
+  });
+});
+
+describe('boundToText', () => {
+  it('round-trips through a number field, which Math.round did not', () => {
+    // The bound goes into a `type="number"` field and comes back as text. `Math.round(-0.00122)` is `"-0"`, and
+    // the committed value was whatever that parsed to - so displaying a window could destroy it.
+    expect(boundToText(-0.00122029, 5)).toBe('-0.00122');
+    expect(Number(boundToText(-0.00122029, 5))).toBeCloseTo(-0.00122, 8);
+    expect(boundToText(65535, 0)).toBe('65535');
+    expect(boundToText(NaN, 5)).toBe('');
   });
 });
 
