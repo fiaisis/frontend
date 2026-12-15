@@ -1,3 +1,5 @@
+import { formatDomainValue, formatWindowDomain } from './scale';
+
 import type { VolumeHistogram } from './types';
 
 /**
@@ -106,7 +108,7 @@ export function describeHistogram(summary: HistogramSummary | null, window: [num
   if (!summary) return 'Voxel histogram, no data';
   return (
     `Voxel histogram, ${summary.total.toLocaleString()} voxels, tallest bin ${summary.peak.toLocaleString()} ` +
-    `voxels at ${Math.round(summary.peakValue)}, drawn on a logarithmic scale; window ` +
-    `${Math.round(window[0])} to ${Math.round(window[1])}`
+    `voxels at ${formatDomainValue(summary.peakValue)}, drawn on a logarithmic scale; window ` +
+    `${formatWindowDomain(window)}`
   );
 }

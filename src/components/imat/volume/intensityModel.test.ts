@@ -106,6 +106,70 @@ describe('suggestWindow', () => {
   });
 });
 
+describe('suggestWindow on a reconstruction measured in fractions', () => {
+  // Mantid Imaging rescales a reconstruction onto its storage dtype on the way out, and the writer carries the
+  // offset and slope from `image.json` into the asset. The volume that arrives as uint16 counts in
+  // `IMAT00040959` therefore arrives between -0.0087 and +0.0144 here: the same physics, four orders of
+  // magnitude apart, and every constant in this model was tuned on the first of those.
+  const TINY: [number, number] = [-0.00867953, 0.01435402];
+  const TINY_SPAN = TINY[1] - TINY[0];
+  const AIR = -0.00234324;
+  const TINY_FALLBACK: [number, number] = [-0.00234324, -0.00122029];
+  const at = (value: number): number => Math.min(1023, Math.floor(((value - TINY[0]) / TINY_SPAN) * 1024));
+
+  /** `IMAT00041047`: 62 % of the volume at the medium, the sample just above it, a thin tail out to the top. */
+  function rescaled(): VolumeHistogram {
+    const counts = new Uint32Array(1024);
+    counts[at(AIR)] = 620;
+    for (let value = -0.0022; value <= -0.0011; value += 0.00002) counts[at(value)] += 18;
+    for (let value = 0.0; value <= TINY[1]; value += 0.002) counts[at(value)] += 1;
+    return { counts, edges: Float32Array.from({ length: 1025 }, (_, i) => TINY[0] + (TINY_SPAN * i) / 1024) };
+  }
+
+  it('fits a window inside the data instead of handing back the whole of it', () => {
+    const suggestion = suggestWindow(rescaled(), air(AIR, 0.62, true), TINY, TINY_FALLBACK);
+
+    // Every Auto-fit on these assets used to return exactly the data range: the minimum usable width was 32
+    // units and this whole volume spans 0.023, so the branch meant to rescue a degenerate fit swallowed the
+    // data and the histogram was never consulted. Measured on `IMAT00041047`: 100 % of the data before,
+    // 5.0 % after, against the writer's own 4.9 %.
+    expect(suggestion.window[0]).toBeGreaterThan(TINY[0]);
+    expect(suggestion.window[1]).toBeLessThan(TINY[1]);
+    expect(suggestion.window[1] - suggestion.window[0]).toBeLessThan(TINY_SPAN * 0.25);
+  });
+
+  it('names the medium at the precision the medium is measured at', () => {
+    const suggestion = suggestWindow(rescaled(), air(AIR, 0.62, true), TINY, TINY_FALLBACK);
+
+    // The reason is shown to the user under the Auto-fit button. It used to read "62 % of the voxels sit at 0"
+    // because the value went through Math.round on its way into the sentence.
+    expect(suggestion.reason).toContain('sit at -0.00234');
+    expect(suggestion.reason).not.toMatch(/sit at 0\b/);
+  });
+
+  it('widens a spike by a share of the range rather than running past the end of it', () => {
+    const spike = new Uint32Array(1024);
+    spike[at(0)] = 1000;
+    const histogram = {
+      counts: spike,
+      edges: Float32Array.from({ length: 1025 }, (_, i) => TINY[0] + (TINY_SPAN * i) / 1024),
+    };
+
+    const suggestion = suggestWindow(histogram as VolumeHistogram, null, TINY, TINY_FALLBACK);
+
+    // One bin holding everything is the case the minimum width exists for. The rescue is now one percent of
+    // the range, which is a window; as a fixed 32 units it was wider than the data and clamped to both ends.
+    expect(suggestion.window[1] - suggestion.window[0]).toBeCloseTo(TINY_SPAN * 0.01, 6);
+  });
+
+  it('leaves the counts case alone, which is where the constants came from', () => {
+    const suggestion = suggestWindow(dimmerThanAir(), air(59493, 0.8, false), DOMAIN, FALLBACK);
+
+    expect(suggestion.window[0]).toBeGreaterThan(20000);
+    expect(suggestion.window[1]).toBeLessThan(59493);
+  });
+});
+
 describe('clampWindow', () => {
   it('keeps a window inside the data, whichever way it arrives', () => {
     // h5web's domain editor is built for setting a display domain wider than the data and does not clamp;

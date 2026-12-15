@@ -1,3 +1,5 @@
+import { formatDomainValue } from './scale';
+
 import type { VolumeHistogram } from './types';
 
 /**
@@ -18,8 +20,17 @@ import type { VolumeHistogram } from './types';
  * or brighter than the medium.
  */
 
-/** Below this many data units a window cannot be dragged usefully, so it is widened to this. */
-const MIN_SPAN = 32;
+/**
+ * A fitted window narrower than this share of the data range is a spike rather than a window, so it is widened
+ * to this.
+ *
+ * Held as a share rather than as a number of units. The floor used to be `32`, which is a sensible number of
+ * counts for a run whose voxels count neutrons in the thousands and wider than the whole of a reconstruction
+ * whose values sit between -0.009 and +0.014 - where it did not widen a degenerate fit so much as swallow the
+ * data, turning every Auto-fit into min-to-max. The examples this model was tuned against (see above) are all
+ * one regime, which is how it survived contact with the other.
+ */
+const MIN_SPAN_FRACTION = 0.01;
 
 /** A pile-up this tall (share of voxels within the writer's tolerance of the median) is a medium, not a bell curve. */
 const MIN_MEDIUM_FRACTION = 0.15;
@@ -77,6 +88,7 @@ export function suggestWindow(
   fallback: [number, number]
 ): WindowSuggestion {
   const span = domain[1] - domain[0];
+  const minSpan = MIN_SPAN_FRACTION * span;
   const plain = (reason: string): WindowSuggestion => ({
     window: [clampToDomain(fallback[0], domain), clampToDomain(fallback[1], domain)],
     air: null,
@@ -101,10 +113,10 @@ export function suggestWindow(
   ): WindowSuggestion => {
     let lo = clampToDomain(low ?? domain[0], domain);
     let hi = clampToDomain(high ?? domain[1], domain);
-    if (hi - lo < MIN_SPAN) {
+    if (hi - lo < minSpan) {
       const middle = (hi + lo) / 2;
-      lo = clampToDomain(middle - MIN_SPAN / 2, domain);
-      hi = clampToDomain(middle + MIN_SPAN / 2, domain);
+      lo = clampToDomain(middle - minSpan / 2, domain);
+      hi = clampToDomain(middle + minSpan / 2, domain);
     }
     if (!(hi > lo)) return plain(reason);
     return { window: [lo, hi], air: airValue, airFraction, reason };
@@ -129,11 +141,11 @@ export function suggestWindow(
     );
   }
 
-  const band = Math.max(AIR_BAND * span, MIN_SPAN / 2);
+  const band = Math.max(AIR_BAND * span, minSpan / 2);
   const airHighEdge = knownAir.value + band;
   const airLowEdge = knownAir.value - band;
   const percent = Math.round(knownAir.fraction * 100);
-  const value = Math.round(knownAir.value);
+  const value = formatDomainValue(knownAir.value);
 
   if (knownAir.sampleAbove) {
     const high = percentileWithin(histogram, airHighEdge, domain[1], 0.99);

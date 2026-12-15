@@ -10,6 +10,7 @@ import {
   valueToX,
   xToValue,
 } from './histogramScales';
+import { formatDomainValue } from './scale';
 
 import type { VolumeHistogram } from './types';
 import type { JobTableChromeColors } from '../../jobs/constants';
@@ -177,7 +178,7 @@ const VoxelHistogram: React.FC<VoxelHistogramProps> = ({
           opacity={0.6}
           textAnchor={index === 0 ? 'start' : index === 2 ? 'end' : 'middle'}
         >
-          {compact(value)}
+          {formatDomainValue(value)}
         </text>
       ))}
     </svg>

@@ -7,7 +7,7 @@ import React from 'react';
 
 import { h5webControlSx } from './h5webControls';
 import { clampWindow } from './intensityModel';
-import { domainFraction, formatDomainValue } from './scale';
+import { boundToText, domainFraction, windowDecimals } from './scale';
 import VoxelHistogram from './VoxelHistogram';
 
 import type { VolumeHistogram } from './types';
@@ -33,8 +33,17 @@ import type { Domain } from '@h5web/shared/vis-models';
  * renderer boundary in `scale.ts`.
  */
 
+/**
+ * What the spin arrows on the two fields move by: a two-hundredth of the data range.
+ *
+ * The floor used to be `1`, which is nothing at all on an asset whose whole volume spans 0.007 - one press
+ * travelled further than the data is wide, clamped back to the edge it started from, and the arrows appeared
+ * dead. `any` is not used because browsers then fall back to a step of 1 anyway.
+ */
+const spinStep = (span: number): number => (span > 0 ? Number((span / 200).toPrecision(2)) : 1);
+
 export type IntensityWindowPanelProps = {
-  /** Voxel counts in the asset, already converted to float units so the axis and the window agree. */
+  /** Voxel counts in the asset, in float units, so the axis and the window agree. */
   histogram: VolumeHistogram | null;
   /** Full data range, in float units. */
   dataDomain: Domain;
@@ -72,8 +81,15 @@ const IntensityWindowPanel: React.FC<IntensityWindowPanelProps> = ({
 }) => {
   // Editing a bound should not fight the keyboard: hold the text being typed, commit on blur or Enter. The
   // text follows the domain whenever the domain actually changes, which is what these two constants are for.
-  const lowValue = String(Math.round(intensityWindow[0]));
-  const highValue = String(Math.round(intensityWindow[1]));
+  //
+  // The precision comes from the data range, and it matters. These two lines used to say `String(Math.round(...))`,
+  // which is harmless while an asset counts neutrons in the thousands and destroys one that does not: on
+  // `IMAT00041014`, whose window runs -0.111247 to -0.107998, both fields displayed `0`, and offering that text
+  // back committed a bound of zero, which `clampWindow` accepted by pinning it to the top of the data and
+  // swapping the bounds. The window then sat on the brightest 11 % of the volume and looked like a broken viewer.
+  const decimals = windowDecimals(dataDomain);
+  const lowValue = boundToText(intensityWindow[0], decimals);
+  const highValue = boundToText(intensityWindow[1], decimals);
   const [lowText, setLowText] = React.useState<string>(lowValue);
   const [highText, setHighText] = React.useState<string>(highValue);
   React.useEffect(() => setLowText(lowValue), [lowValue]);
@@ -95,7 +111,7 @@ const IntensityWindowPanel: React.FC<IntensityWindowPanelProps> = ({
     const next = Number.isFinite(parsed)
       ? clampWindow([parsed, intensityWindow[1]], dataDomain)[0]
       : intensityWindow[0];
-    setLowText(String(Math.round(next)));
+    setLowText(boundToText(next, decimals));
     applyWindow(next, intensityWindow[1]);
   };
 
@@ -104,7 +120,7 @@ const IntensityWindowPanel: React.FC<IntensityWindowPanelProps> = ({
     const next = Number.isFinite(parsed)
       ? clampWindow([intensityWindow[0], parsed], dataDomain)[1]
       : intensityWindow[1];
-    setHighText(String(Math.round(next)));
+    setHighText(boundToText(next, decimals));
     applyWindow(intensityWindow[0], next);
   };
 
@@ -221,7 +237,7 @@ const IntensityWindowPanel: React.FC<IntensityWindowPanelProps> = ({
             if (event.key === 'Enter') commitLow();
           }}
           sx={{ ...fieldSx, flex: '1 1 0', minWidth: 0 }}
-          slotProps={{ htmlInput: { 'aria-label': 'Window minimum', step: Math.max(1, Math.round(span / 1000)) } }}
+          slotProps={{ htmlInput: { 'aria-label': 'Window minimum', step: spinStep(span) } }}
         />
         <TextField
           label="High"
@@ -236,7 +252,7 @@ const IntensityWindowPanel: React.FC<IntensityWindowPanelProps> = ({
             if (event.key === 'Enter') commitHigh();
           }}
           sx={{ ...fieldSx, flex: '1 1 0', minWidth: 0 }}
-          slotProps={{ htmlInput: { 'aria-label': 'Window maximum', step: Math.max(1, Math.round(span / 1000)) } }}
+          slotProps={{ htmlInput: { 'aria-label': 'Window maximum', step: spinStep(span) } }}
         />
       </Box>
 
@@ -324,7 +340,7 @@ const IntensityWindowPanel: React.FC<IntensityWindowPanelProps> = ({
       </Box>
 
       <Typography variant="caption" sx={{ color: alpha(chrome.text, 0.7), fontVariantNumeric: 'tabular-nums' }}>
-        {formatDomainValue(intensityWindow[0])} ({lowPercent.toFixed(1)} %) to {formatDomainValue(intensityWindow[1])} (
+        {intensityWindow[0].toFixed(decimals)} ({lowPercent.toFixed(1)} %) to {intensityWindow[1].toFixed(decimals)} (
         {highPercent.toFixed(1)} %)
         {shareText ? ` · ${shareText}` : ''}
       </Typography>
