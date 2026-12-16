@@ -28,9 +28,9 @@ import type { Domain } from '@h5web/shared/vis-models';
  *   - plain number fields, because h5web's slider thumbs are mouse-only, and a keyboard user needs to be able
  *     to set the window at all.
  *
- * Everything here is in the reconstruction's own float units, the same numbers the 2D slice viewer shows, so
- * a window can be compared between the two views. Converting to the texture's 16-bit units happens at the
- * renderer boundary in `scale.ts`.
+ * Everything here is in the file's own units - the same numbers the 2D slice viewer prints - so a value read
+ * off a TIFF can be typed straight into these fields. `loader.ts` converts the asset's attributes on the way in
+ * and nothing converts on the way out; the renderer is handed these same numbers.
  */
 
 /**
@@ -42,10 +42,20 @@ import type { Domain } from '@h5web/shared/vis-models';
  */
 const spinStep = (span: number): number => (span > 0 ? Number((span / 200).toPrecision(2)) : 1);
 
+/**
+ * A typed bound, snapped to a value the file can hold.
+ *
+ * The units on show are integers stored in the asset, so `20984.4` is not a place a window can sit: keeping the
+ * fraction would leave the field reading a number the file cannot contain, disagreeing with itself on the next
+ * render. Safe to assume because `loader.ts` refuses a volume whose voxels are not 16-bit integers - if that
+ * ever changes, this is the line that has to change with it.
+ */
+const wholeFileUnit = (value: number): number => Math.round(value);
+
 export type IntensityWindowPanelProps = {
-  /** Voxel counts in the asset, in float units, so the axis and the window agree. */
+  /** Voxel counts in the asset, edges in the file's own units, so the axis and the window agree. */
   histogram: VolumeHistogram | null;
-  /** Full data range, in float units. */
+  /** Full data range, in the file's own units. */
   dataDomain: Domain;
   /** The window reduction suggested for this volume. */
   suggested: Domain;
@@ -104,7 +114,7 @@ const IntensityWindowPanel: React.FC<IntensityWindowPanelProps> = ({
   );
 
   const commitLow = (): void => {
-    const parsed = Number(lowText);
+    const parsed = wholeFileUnit(Number(lowText));
     // Say what was applied, not what was typed: if the typed value clamps to the bound that is already set,
     // the state does not change, no effect runs, and a field reading 900000 would stay reading 900000 while
     // the window quietly sat at the top of the data.
@@ -116,7 +126,7 @@ const IntensityWindowPanel: React.FC<IntensityWindowPanelProps> = ({
   };
 
   const commitHigh = (): void => {
-    const parsed = Number(highText);
+    const parsed = wholeFileUnit(Number(highText));
     const next = Number.isFinite(parsed)
       ? clampWindow([intensityWindow[0], parsed], dataDomain)[1]
       : intensityWindow[1];

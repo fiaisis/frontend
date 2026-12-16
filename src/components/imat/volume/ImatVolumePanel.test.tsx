@@ -158,8 +158,6 @@ function makeLevel(shape: [number, number, number]): VolumeLevel {
   return {
     shape,
     data: new Uint16Array(shape[0] * shape[1] * shape[2]),
-    scaleOffset: 30000,
-    scaleFactor: 2,
     bytes: 1024,
     uncompressedBytes: shape[0] * shape[1] * shape[2] * 2,
   };
@@ -174,8 +172,11 @@ function makeAsset(): VolumeAsset {
       sourceShape: [2048, 756, 756],
       downsample: [8, 3, 3],
       previewDownsample: [16, 6, 6],
-      scaleOffset: 30000,
-      scaleFactor: 2,
+      // An asset written without rescaling, so the file's units are the reconstruction's and the map is the
+      // identity. `meta` holds the file's units throughout - that is what `loader.ts` guarantees and what the
+      // panel is written against; `makeRescaledAsset` covers an asset whose units had to be mapped.
+      scaleOffset: 0,
+      scaleFactor: 1,
       window: [30500, 30900],
       dataDomain: [30000, 31000],
       invert: true,
@@ -201,41 +202,42 @@ function makeAsset(): VolumeAsset {
 }
 
 /**
- * `IMAT00041047`: the same asset as `makeAsset`, in the units a rescaled reconstruction arrives in.
+ * `IMAT00041012`: an asset that arrived in the reconstruction's units and has been mapped into the file's.
  *
  * Mantid Imaging rescales a reconstruction onto its storage dtype on the way out and records the offset and
- * slope in `image.json`, which the writer copies onto the volume dataset. Everything the panel reads - min,
- * max, window, background, histogram edges - therefore comes back between -0.009 and +0.014, with a scale
- * factor of 3.5e-7 beside it waiting to be applied to the voxels and to nothing else.
+ * slope in `image.json`, which the writer copies onto the volume dataset: for this run the reconstruction's
+ * units are `-0.010613513 + 3.496932e-07 x file value`. `loader.ts` applies that map once, so the window the
+ * panel is handed reads 20984 to 28062 - the numbers off the TIFF slices - rather than -0.0032755507 to
+ * -0.00080042216, while the two factors stay in `meta` to be shown.
  */
 function makeRescaledAsset(): VolumeAsset {
   const base = makeAsset();
-  const min = -0.00867953;
-  const max = 0.01435402;
+  const min = 0;
+  const max = 65535;
   const span = max - min;
   const bin = (value: number): number => Math.min(1023, Math.floor(((value - min) / span) * 1024));
   const counts = new Uint32Array(1024);
-  counts[bin(-0.00234324)] = 620; // 62 % of the volume is the medium around the sample
-  for (let value = -0.0022; value <= -0.0011; value += 0.00002) counts[bin(value)] += 18;
+  counts[bin(20984)] = 620; // 62 % of the volume is the medium around the sample
+  for (let value = 21000; value <= 28000; value += 400) counts[bin(value)] += 18;
 
   return {
     ...base,
-    file: 'IMAT/RBNumber/RB2630531/autoreduced/run-41047/IMAT00041047_3d.nxs',
+    file: 'IMAT/RBNumber/RB2610582/autoreduced/run-41012/IMAT00041012_3d.nxs',
     meta: {
       ...base.meta,
-      scaleOffset: -0.008679531,
-      scaleFactor: 3.5146954e-7,
-      window: [-0.00234324, -0.00122029],
+      scaleOffset: -0.010613513,
+      scaleFactor: 3.496932e-7,
+      window: [20984, 28062],
       dataDomain: [min, max],
       invert: false,
-      background: -0.00234324,
+      background: 20984,
       backgroundFraction: 0.62,
       min,
-      p01: -0.00234324,
-      p50: -0.0021,
-      p99: -0.0011,
+      p01: 18536,
+      p50: 20984,
+      p99: 28062,
       max,
-      runNumber: 41047,
+      runNumber: 41012,
     },
     histogram: { counts, edges: Float32Array.from({ length: 1025 }, (_, i) => min + (span * i) / 1024) },
   };
@@ -343,22 +345,21 @@ describe('ImatVolumePanel', () => {
   });
 
   // The panel now opens on a window fitted from the histogram, so these tests read the window back off its
-  // own fields rather than assuming it is still `meta.window`. What is being tested is the conversion at the
-  // renderer boundary, not which window the panel decided on.
+  // own fields rather than assuming it is still `meta.window`.
   const windowInFields = (): [number, number] => [
     Number((screen.getByLabelText('Window minimum') as HTMLInputElement).value),
     Number((screen.getByLabelText('Window maximum') as HTMLInputElement).value),
   ];
 
-  const toStored = (domain: [number, number]): [number, number] => [(domain[0] - 30000) / 2, (domain[1] - 30000) / 2];
-
-  test('hands the shader the window in stored 16-bit units, not in the reconstruction’s float units', () => {
+  test('hands the shader the numbers it shows, with nothing converted on the way', () => {
     render(<ImatVolumePanel volume={makeState()} chrome={CHROME} runLabel="IMAT00040959" />);
 
-    const [shown, fields] = windowInFields();
+    const [low, high] = windowInFields();
     const [domain, invert] = methodCalls('setWindow').at(-1) as [[number, number], boolean];
-    // The panel displays the reconstruction's float units; the shader is given 16-bit stored units.
-    expect(domain).toEqual(toStored([shown, fields]));
+    // The one guarantee worth pinning: the number a user reads or types is the number the shader is given.
+    // Every unit change happens in `loader.ts`, so a conversion here would be a second one, and a second one
+    // shows a picture rather than an error.
+    expect(domain).toEqual([low, high]);
     expect(domain[0]).toBeLessThan(domain[1]);
     expect(invert).toBe(true);
   });
@@ -377,7 +378,7 @@ describe('ImatVolumePanel', () => {
 
     await waitFor(() => expect(methodCalls('setWindow').length).toBeGreaterThan(windowsBefore));
     expect(methodCalls('setLevel')).toHaveLength(uploadsBefore);
-    expect(methodCalls('setWindow').at(-1)?.[0]).toEqual(toStored([low, 30800]));
+    expect(methodCalls('setWindow').at(-1)?.[0]).toEqual([low, 30800]);
   });
 
   test('a bound typed outside the data is pulled back to the edge of it', async () => {
@@ -392,7 +393,7 @@ describe('ImatVolumePanel', () => {
     // to one end of the ramp, so the sample simply disappears and the markers leave the axis.
     const [, high] = windowInFields();
     expect(high).toBeLessThanOrEqual(31000);
-    expect((methodCalls('setWindow').at(-1)?.[0] as [number, number])[1]).toBeLessThanOrEqual(500);
+    expect((methodCalls('setWindow').at(-1)?.[0] as [number, number])[1]).toBeLessThanOrEqual(31000);
   });
 
   test('invert is a switch, not a latch', async () => {
@@ -424,12 +425,12 @@ describe('ImatVolumePanel', () => {
   });
 
   test('plots a rescaled reconstruction along the axis the asset describes, not along the storage units', () => {
-    // The histogram's edges and the medium's value come back from the asset in the reconstruction's float units,
-    // while the voxels come back as 16-bit storage values. Running the first two through the voxels' conversion
-    // too - which this panel used to do - is right once and wrong twice: on `IMAT00041047` it squeezed 1024 bins
-    // spanning 0.023 into an interval 8e-9 wide, so the entire distribution drew on one pixel of the axis and
-    // nothing about the histogram could be trusted. Bar positions are the observable: spread means the edges
-    // were taken as given, a single column means they were converted again.
+    // A rescaled reconstruction arrives with its window, medium value and histogram edges between -0.011 and
+    // +0.014, and a scale factor of 3.5e-7 beside them. `loader.ts` maps all of that into the file's own units
+    // once; running it through the map a second time here is right once and wrong twice - on
+    // `IMAT00041012` it squeezed 1024 bins spanning 65535 file units into an interval 0.023 wide, so the whole
+    // distribution drew on one pixel of its own axis and nothing about the histogram could be trusted. Bar
+    // positions are the observable: spread means the edges were taken as given, one column means converted.
     const asset = makeRescaledAsset();
     const { container } = render(
       <ImatVolumePanel
@@ -613,10 +614,10 @@ describe('ImatVolumePanel', () => {
       const volumeWindow = lastVolumeWindow();
       await user.click(screen.getByRole('button', { name: 'Full data' }));
 
-      // The whole stored range of the run - the fixture spans 30000..31000 at scale 2, i.e. 0..500 - while the
-      // volume keeps the window it was given. That is the whole point of the option: seeing all of a slice
-      // should not cost the window someone set to look at the volume.
-      expect(lastPlane().window).toEqual([0, 500]);
+      // The whole range of the run - the fixture spans 30000..31000 - while the volume keeps the window
+      // someone set to look at it. That is the whole point of the option: seeing all of a slice should not
+      // cost the window.
+      expect(lastPlane().window).toEqual([30000, 31000]);
       expect(lastVolumeWindow()).toEqual(volumeWindow);
 
       await user.click(screen.getByRole('button', { name: 'Window' }));

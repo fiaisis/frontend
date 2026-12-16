@@ -12,21 +12,26 @@ const get = vi.mocked(h5Api.get);
 const head = vi.mocked(h5Api.head);
 const ASSET = 'IMAT/RBNumber/RB2620013/autoreduced/run-40959/IMAT00040959_3d.nxs';
 
+/**
+ * A rescaled asset's attributes. They are written in the reconstruction's units, which is what the scale pair
+ * is for: here the reconstruction's value is `1000 + 0.5 x file value`, so a window of 11000 to 21000 in the
+ * reconstruction is 20000 to 40000 in the file, and the assertions below are written in the file's units.
+ */
 const VOLUME_ATTRS: Record<string, unknown> = {
   source_shape: [2048, 756, 756],
   downsample: [8, 3, 3],
-  scale_offset: 30013,
-  scale_factor: 0.487,
-  window_low: 33974,
-  window_high: 60445,
+  scale_offset: 1000,
+  scale_factor: 0.5,
+  window_low: 11000,
+  window_high: 21000,
   invert_density: 1,
-  background: 59493,
+  background: 11000,
   background_fraction: 0.515,
-  min: 30013,
-  max: 61706,
-  p01: 52606,
-  p50: 59493,
-  p99: 60445,
+  min: 1000,
+  max: 33767.5,
+  p01: 10500,
+  p50: 11000,
+  p99: 21500,
   voxel_size_units: 'unknown',
 };
 
@@ -113,7 +118,7 @@ function mockResponses(options: MockOptions = {}): void {
         const counts = new Uint32Array([7, 3]);
         return { data: buffer(new Uint8Array(counts.buffer)) };
       }
-      const edges = new Float32Array([30013, 45859.5, 61706]);
+      const edges = new Float32Array([1000, 17383.75, 33767.5]);
       return { data: buffer(new Uint8Array(edges.buffer)) };
     }
 
@@ -186,8 +191,8 @@ describe('loadVolumeAsset', () => {
     expect(asset.preview.data).toBeInstanceOf(Uint16Array);
     expect(asset.volume.uncompressedBytes).toBe(VOLUME_VALUES.length * 2);
     expect(asset.meta.invert).toBe(true); // int8 1 in the file, read as "not zero"
-    expect(asset.meta.window).toEqual([33974, 60445]);
-    expect(asset.meta.dataDomain).toEqual([30013, 61706]);
+    expect(asset.meta.window).toEqual([20000, 40000]);
+    expect(asset.meta.dataDomain).toEqual([0, 65535]);
     expect(asset.meta.downsample).toEqual([8, 3, 3]);
     expect(asset.meta.previewDownsample).toEqual([16, 6, 6]);
     expect(asset.meta.algorithm).toBe('FBP_CUDA');
@@ -196,7 +201,7 @@ describe('loadVolumeAsset', () => {
     expect(asset.meta.sourceSlices).toBe(2048);
     expect(Array.from(asset.histogram.counts)).toEqual([7, 3]);
     expect(asset.histogram.counts).toBeInstanceOf(Uint32Array);
-    expect(Array.from(asset.histogram.edges)).toEqual([30013, 45859.5, 61706]);
+    expect(Array.from(asset.histogram.edges)).toEqual([0, 32767.5, 65535]);
   });
 
   test('asks for the small level before the big one', async () => {
@@ -345,5 +350,49 @@ describe('parseVolumeMeta', () => {
 
     expect(meta.voxelSizeUnits).toBe('unknown');
     expect(meta.reconstructed).toBe(true);
+  });
+
+  test('converts every intensity it shows into the file’s own units, and keeps the map that did it', () => {
+    // Reduction measures the reconstruction, so the attributes arrive in its units; what a user compares with a
+    // TIFF slice is the file's. One conversion, here: a second one anywhere downstream shows a picture rather
+    // than an error, which is how a histogram once ended up one pixel wide.
+    const shapes = { volume: [2, 2, 2] as [number, number, number], preview: [2, 2, 2] as [number, number, number] };
+    const meta = parseVolumeMeta(VOLUME_ATTRS, PREVIEW_ATTRS, PROVENANCE_ATTRS, shapes);
+
+    expect(meta.window).toEqual([20000, 40000]);
+    expect(meta.dataDomain).toEqual([0, 65535]);
+    expect(meta.min).toBe(0);
+    expect(meta.p01).toBe(19000);
+    expect(meta.p50).toBe(20000);
+    expect(meta.p99).toBe(41000);
+    expect(meta.max).toBe(65535);
+    expect(meta.background).toBe(20000);
+
+    // The pair is the map, not a measurement, so it is passed through untouched: the information list shows it
+    // so that a reconstruction unit can still be recovered from a number on screen.
+    expect(meta.scaleOffset).toBe(1000);
+    expect(meta.scaleFactor).toBe(0.5);
+  });
+
+  test('leaves the numbers alone when the asset carries no usable map', () => {
+    // An asset written without rescaling says so with offset 0 and factor 1, and its attributes are already
+    // the file's values. A factor of zero cannot divide, and inventing a range would be worse than admitting
+    // that the file's units are its own.
+    const shapes = { volume: [2, 2, 2] as [number, number, number], preview: [2, 2, 2] as [number, number, number] };
+    const attrs = (offset: number, factor: number): Record<string, unknown> => ({
+      ...VOLUME_ATTRS,
+      scale_offset: offset,
+      scale_factor: factor,
+    });
+
+    for (const [offset, factor] of [
+      [0, 1],
+      [1000, 0],
+    ]) {
+      const meta = parseVolumeMeta(attrs(offset, factor), PREVIEW_ATTRS, PROVENANCE_ATTRS, shapes);
+      expect(meta.window).toEqual([11000, 21000]);
+      expect(meta.dataDomain).toEqual([1000, 33767.5]);
+      expect(meta.background).toBe(11000);
+    }
   });
 });
