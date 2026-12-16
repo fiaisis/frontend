@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -395,20 +395,27 @@ describe('ImatVolumePanel', () => {
     expect((methodCalls('setWindow').at(-1)?.[0] as [number, number])[1]).toBeLessThanOrEqual(500);
   });
 
-  test('invert is a switch, not a latch', async () => {
+  test('invert is a switch on the top row, not a latch', async () => {
     render(<ImatVolumePanel volume={makeState()} chrome={CHROME} runLabel="IMAT00040959" />);
 
-    // The h5web toolbar measures itself with a ResizeObserver, which jsdom does not implement, so its
-    // controls are not reachable by role here - the browser test drives the real button. What this pins is
-    // the type: MUI gives a ToggleButton's onChange its own `value` rather than a pressed flag, so a handler
-    // that forwards the argument stores the string 'invert', which is truthy forever and only ever shows up
-    // as a React warning. The real reconstruction was inverted, so switching it back has to be possible.
-    const button = screen.getByRole('region', { name: 'Intensity window' }).querySelector('.MuiToggleButton-root');
-    expect(button).not.toBeNull();
+    // The switch sits beside the Colour buttons on the top row, because which end of the window reads as bright
+    // is a rendering choice like the palette rather than part of the window; the window itself stays in the
+    // panel, which the last assertion checks. What the two clicks pin is the type: MUI gives a ToggleButton's
+    // onChange its own `value` rather than a pressed flag, so a handler that forwards the argument stores the
+    // string 'invert', which is truthy forever and only ever shows up as a React warning. The real
+    // reconstruction was inverted, so switching it back has to be possible.
+    const toolbar = screen.getByRole('region', { name: '3D viewer controls' });
+    const button = within(toolbar).getByRole('button', { name: 'Invert' });
+    // Straight after the palette, so the two decisions about how the volume reads as colour sit together.
+    const colour = within(toolbar).getByRole('group', { name: 'Colour' });
+    expect(colour.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Intensity window' })).queryByRole('button', { name: 'Invert' })
+    ).toBeNull();
 
-    fireEvent.click(button as Element);
+    fireEvent.click(button);
     const afterFirst = methodCalls('setWindow').at(-1)?.[1];
-    fireEvent.click(button as Element);
+    fireEvent.click(button);
     const afterSecond = methodCalls('setWindow').at(-1)?.[1];
 
     expect(afterFirst).toBe(false);

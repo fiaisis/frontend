@@ -202,7 +202,26 @@ This repo embeds `h5web` as a **git submodule** at `src/h5web`, pinned to a spec
 
 ### Running the FIA plugin standalone vs. inside SciGateway
 
-#### Mode 1: Standalone dev server (`http://localhost:3000`, no SciGateway)
+**For manual testing of anything that has to show real data, use Mode 2 (`yarn run-frontend`).** It is the
+only one of the two that authenticates: the host sends the browser to `authUrl`
+(`https://dev.reduce.isis.cclrc.ac.uk/auth`), and the JWT that comes back is stored on the
+`http://localhost:3000` origin under `scigateway:token` — which is exactly what the production plugin build
+from `yarn build` reads (see "Auth & API client conventions"). Mode 1 is still the right tool for layout work
+because it hot-reloads, but against the hosted backends it shows no data at all — see the caveat under Mode 1
+before concluding that an empty table means an empty environment. A FIA-API you run yourself is the exception,
+because it can answer without a token.
+
+As shipped, both modes talk to the **staging** deployment: FIA's gitops environments are named `staging` and
+`production`, and the staging ingress host is `dev.reduce.isis.cclrc.ac.uk` (production is
+`reduce.isis.cclrc.ac.uk`), so "the dev backend" named in `vite.config.ts` and `.env` *is* staging rather than
+a third environment to go looking for. Pointing a mode at a locally-run service is still supported —
+`../FIA-API` and `../plotting-service` are siblings, the proxy targets are in `vite.config.ts`, the baked URLs
+are `VITE_FIA_REST_API_URL`/`VITE_FIA_PLOTTING_API_URL` in `.env`, and a FIA-API started with `DEV_MODE=True`
+serves without auth and with `root_path=/` (see `../FIA-API/README.md`). Check the live mapping with
+`kubectl get httproute -A --context staging` (see "Kubernetes commands") if you need to be sure which build is
+answering.
+
+#### Mode 1: Standalone dev server (`http://localhost:3000`, no SciGateway) — layout/HMR only
 ```shell
 yarn start
 ```
@@ -210,12 +229,31 @@ In dev mode, Vite proxies `/api`, `/auth`, `/plottingapi`, and `/data-viewer` to
 `https://dev.reduce.isis.cclrc.ac.uk` (see `vite.config.ts`) unless you point those services at
 something else — this requires site VPN access for the proxied dev backend.
 
+**Why Mode 1 shows no data against the hosted backends, in case the empty table surprises you:** `isDev` makes
+`src/lib/api.ts` send `Authorization: Bearer ` with an empty token, and the Vite proxy injects no auth of its
+own, so staging answers every `/api/...` request with `401 {"detail":"Not authenticated"}` — verify with
+`curl -i http://localhost:3000/api/instrument/IMAT/jobs?limit=25&offset=0`. `useFetchJobs` and
+`useFetchTotalCount` in `src/lib/hooks.ts` swallow that into `console.error`, so the visible symptom is a
+fully-rendered page with an **empty table** and no on-page error, on every page that lists jobs or files
+(`/fia/reduction-history/<INSTRUMENT>`, the stack viewer, the experiment viewer). None of that applies to a
+locally-run FIA-API in `DEV_MODE`, which never looks at the header, so check the Network tab before blaming
+the token. Use Mode 1 for styling, layout and hot reload; use Mode 2, or the `cy.intercept(...)` stubs in
+`cypress/e2e/`, the moment the test involves real runs against staging.
+
 Port `3000` is also the port the SciGateway host uses in Mode 2, so the two modes are mutually
 exclusive. Check nothing is already listening (`ss -ltn | grep -E ':3000|:5001'`) before starting
 either; a stale instance from a previous session is the usual cause of a "blank plugin" or an
 `EADDRINUSE` failure.
 
-#### Mode 2: Running FIA inside the `scigateway` host application
+#### Mode 2: Running FIA inside the `scigateway` host application (the way to test manually)
+
+This is the setup that matches how the plugin is really deployed, and the only one with a working login. Note
+that once you are logged in the plugin does **not** go through the Vite proxy: `yarn build` bakes the absolute
+`VITE_FIA_REST_API_URL`/`VITE_FIA_PLOTTING_API_URL` values from `.env`
+(`https://dev.reduce.isis.cclrc.ac.uk/api` and `.../plottingapi`) into `build/main.js`, so the calls are
+cross-origin from the host on `:3000` to staging — which works because staging's CORS allowlist admits
+`http://localhost:3000` with an `authorization` header (`curl -X OPTIONS` that host with those headers to
+confirm if it ever stops working). Site VPN is still required.
 
 1. **Locate or clone `scigateway`**:
    - Check whether `scigateway` is already present at the same directory level (`../scigateway`).

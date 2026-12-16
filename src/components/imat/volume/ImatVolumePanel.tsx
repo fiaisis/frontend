@@ -413,6 +413,23 @@ const ImatVolumePanel: React.FC<ImatVolumePanelProps> = ({ volume, chrome, runLa
           ))}
         </ToggleButtonGroup>
 
+        {/* Beside the colour map rather than under the window: which end of the window reads as bright is a
+            rendering choice like the palette, and it is the control people look for when the sample comes up as
+            a black blob in a white fog. The window itself stays in the panel on the right. */}
+        <Tooltip title="Flip which end of the window is bright">
+          <ToggleButton
+            value="invert"
+            size="small"
+            aria-label="Invert"
+            selected={invert}
+            disabled={!asset}
+            onChange={() => setInvert(!invert)}
+            sx={controlSx}
+          >
+            Invert
+          </ToggleButton>
+        </Tooltip>
+
         <Box sx={{ flex: '1 1 auto' }} />
 
         <Tooltip title="Frame the volume again">
@@ -576,8 +593,6 @@ const ImatVolumePanel: React.FC<ImatVolumePanelProps> = ({ volume, chrome, runLa
             air={air?.value ?? null}
             intensityWindow={intensityWindow}
             onWindowChange={setIntensityWindow}
-            invert={invert}
-            onInvertChange={setInvert}
             chrome={chrome}
             disabled={!asset}
           />

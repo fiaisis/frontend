@@ -39,12 +39,8 @@ vi.mock('@h5web/lib', () => ({
 
 type Props = React.ComponentProps<typeof IntensityWindowPanel>;
 
-function setup(overrides: Partial<Props> = {}): {
-  onWindowChange: ReturnType<typeof vi.fn>;
-  onInvertChange: ReturnType<typeof vi.fn>;
-} {
+function setup(overrides: Partial<Props> = {}): { onWindowChange: ReturnType<typeof vi.fn> } {
   const onWindowChange = vi.fn();
-  const onInvertChange = vi.fn();
   render(
     <IntensityWindowPanel
       histogram={HISTOGRAM}
@@ -56,13 +52,11 @@ function setup(overrides: Partial<Props> = {}): {
       air={59493}
       intensityWindow={SUGGESTED}
       onWindowChange={onWindowChange}
-      invert={false}
-      onInvertChange={onInvertChange}
       chrome={CHROME}
       {...overrides}
     />
   );
-  return { onWindowChange, onInvertChange };
+  return { onWindowChange };
 }
 
 const low = (): HTMLInputElement => screen.getByLabelText('Window minimum');
@@ -137,13 +131,6 @@ describe('IntensityWindowPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Colourbar range' }));
     expect(onWindowChange).toHaveBeenLastCalledWith([30000, 30000]);
-  });
-
-  test('invert flips which end is bright, in whichever direction it is asked', () => {
-    const { onInvertChange } = setup();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Invert' }));
-    expect(onInvertChange).toHaveBeenLastCalledWith(true);
   });
 
   test('says what share of the volume the window shows, when a histogram can work it out', () => {
