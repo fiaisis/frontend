@@ -1,7 +1,7 @@
 import '@h5web/lib/styles.css';
 
 import { DomainWidget, ScaleType, Toolbar } from '@h5web/lib';
-import { Box, Button, TextField, ToggleButton, Tooltip, Typography } from '@mui/material';
+import { Box, Button, TextField, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import React from 'react';
 
@@ -58,8 +58,6 @@ export type IntensityWindowPanelProps = {
   air: number | null;
   intensityWindow: Domain;
   onWindowChange: (domain: Domain) => void;
-  invert: boolean;
-  onInvertChange: (invert: boolean) => void;
   chrome: JobTableChromeColors;
   disabled?: boolean;
 };
@@ -74,8 +72,6 @@ const IntensityWindowPanel: React.FC<IntensityWindowPanelProps> = ({
   air,
   intensityWindow,
   onWindowChange,
-  invert,
-  onInvertChange,
   chrome,
   disabled = false,
 }) => {
@@ -313,29 +309,6 @@ const IntensityWindowPanel: React.FC<IntensityWindowPanelProps> = ({
               Full range
             </Button>
           </span>
-        </Tooltip>
-        <Tooltip title="Flip which end of the window is bright">
-          <ToggleButton
-            value="invert"
-            size="small"
-            aria-label="Invert"
-            selected={invert}
-            disabled={disabled}
-            onChange={() => onInvertChange(!invert)}
-            sx={{
-              borderRadius: 0,
-              borderColor: chrome.border,
-              color: chrome.text,
-              textTransform: 'none',
-              '&.Mui-selected': {
-                color: chrome.accent,
-                backgroundColor: alpha(chrome.accent, 0.12),
-                '&:hover': { backgroundColor: alpha(chrome.accent, 0.18) },
-              },
-            }}
-          >
-            Invert
-          </ToggleButton>
         </Tooltip>
       </Box>
 
