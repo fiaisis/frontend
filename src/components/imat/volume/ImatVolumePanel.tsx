@@ -7,7 +7,7 @@ import { suggestWindow, voxelShare } from './intensityModel';
 import IntensityWindowPanel from './IntensityWindowPanel';
 import { applyProgress, applyUpload, emptyAccount } from './loadingModel';
 import { DEFAULT_RENDER_SETTINGS, VolumeRenderer } from './renderer';
-import { floatDomainToStored, formatDomainValue } from './scale';
+import { formatDomainValue } from './scale';
 import { sliceDisplayRange, sliceFraction, sliceIndexFromFraction } from './slicePlane';
 import SliceScrubber from './SliceScrubber';
 import VolumeLoadingBar from './VolumeLoadingBar';
@@ -114,29 +114,21 @@ const ImatVolumePanel: React.FC<ImatVolumePanelProps> = ({ volume, chrome, runLa
 
   const { asset, levels, progress, status } = volume;
 
-  // The window is kept in the reconstruction's own units, because that is what the 2D viewer shows and what
-  // the histogram's edges are measured in.
+  // The window is in the file's own units - the same numbers the 2D slice viewer prints - because users read a
+  // value off a TIFF and want to type it here. `loader.ts` converts the asset's attributes once; nothing here
+  // converts again, and the renderer takes these numbers as they are.
   const [intensityWindow, setIntensityWindow] = React.useState<Domain>(asset?.meta.window ?? [0, 1]);
   const [invert, setInvert] = React.useState<boolean>(asset?.meta.invert ?? false);
 
-  const scale = React.useMemo(
-    () => ({ offset: asset?.meta.scaleOffset ?? 0, factor: asset?.meta.scaleFactor ?? 1 }),
-    [asset]
-  );
   const dataDomain = React.useMemo<Domain>(() => asset?.meta.dataDomain ?? [0, 1], [asset]);
 
-  // The histogram is counted in the reconstruction's own units, not in the texture's 16-bit storage units, and
-  // the asset's `edges` dataset says so: it runs from `min` to `max` rather than from 0 to 65535, which is what
-  // `VolumeHistogram` in `types.ts` documents too. Leaving it alone is correct, and it used not to be. This
-  // used to run every edge through `storedToFloat`, which is right once and a double conversion twice: on
-  // `IMAT00041047` that squeezed 1024 bins spanning 0.023 into an interval 8e-9 wide, so the whole distribution
-  // drew on one pixel of the axis. The voxels are the only thing in the asset that is in stored units, and the
-  // window is converted to them at the renderer boundary below.
-  const histogram = React.useMemo<VolumeHistogram | null>(() => {
-    const raw = asset?.histogram;
-    if (!raw || raw.counts.length === 0) return null;
-    return { counts: raw.counts, edges: Float32Array.from(raw.edges) };
-  }, [asset]);
+  // The histogram arrives in file units, edges and all: the conversion belongs where the asset is read. It used
+  // to happen here too, which is right once and a double conversion twice - on `IMAT00041047` that squeezed
+  // 1024 bins into an interval 8e-9 wide, one pixel of the axis. This only decides whether there is one to draw.
+  const histogram = React.useMemo<VolumeHistogram | null>(
+    () => (asset && asset.histogram.counts.length > 0 ? asset.histogram : null),
+    [asset]
+  );
 
   const air = React.useMemo<AirInfo | null>(
     () =>
@@ -259,7 +251,7 @@ const ImatVolumePanel: React.FC<ImatVolumePanelProps> = ({ volume, chrome, runLa
         renderer.focus();
       }
 
-      renderer.setWindow(floatDomainToStored(intensityWindow, scale), invert);
+      renderer.setWindow(intensityWindow, invert);
     } catch (error) {
       setFatal(error instanceof Error ? error.message : 'The volume could not be displayed.');
     }
@@ -269,8 +261,8 @@ const ImatVolumePanel: React.FC<ImatVolumePanelProps> = ({ volume, chrome, runLa
   }, [renderer, asset, levels]);
 
   React.useEffect(() => {
-    renderer?.setWindow(floatDomainToStored(intensityWindow, scale), invert);
-  }, [renderer, intensityWindow, invert, scale]);
+    renderer?.setWindow(intensityWindow, invert);
+  }, [renderer, intensityWindow, invert]);
 
   React.useEffect(() => {
     renderer?.setRenderSettings({
@@ -299,8 +291,8 @@ const ImatVolumePanel: React.FC<ImatVolumePanelProps> = ({ volume, chrome, runLa
   // The slice's value range, in stored units, decided independently of the volume's window: a reviewer can be
   // looking at the whole run on the plane while the volume stays windowed to the feature they are chasing.
   const sliceWindow = React.useMemo(
-    () => floatDomainToStored(sliceDisplayRange(sliceRange, intensityWindow, dataDomain), scale),
-    [sliceRange, intensityWindow, dataDomain, scale]
+    () => sliceDisplayRange(sliceRange, intensityWindow, dataDomain),
+    [sliceRange, intensityWindow, dataDomain]
   );
 
   React.useEffect(() => {
@@ -683,6 +675,11 @@ const ImatVolumePanel: React.FC<ImatVolumePanelProps> = ({ volume, chrome, runLa
                 // story: a Flat_After job re-reconstructs the tomographic series beside it with the new flat.
                 ['Projections', asset?.meta.projectionsSource ? shortenSource(asset.meta.projectionsSource) : '—'],
                 ['Window', `${formatDomainValue(intensityWindow[0])} to ${formatDomainValue(intensityWindow[1])}`],
+                // Every intensity on screen is a value from the file, so the two factors that lead back to the
+                // reconstruction's own units are shown rather than dropped: reconstruction = offset + factor x
+                // shown. Named as the HDF5 attributes are, so they can be found in the asset.
+                ['Scale factor', asset ? formatDomainValue(asset.meta.scaleFactor) : '—'],
+                ['Scale offset', asset ? formatDomainValue(asset.meta.scaleOffset) : '—'],
                 [
                   'Voxels on GPU',
                   stats ? `${(stats.voxels / 1e6).toFixed(1)} M, ${stats.textureBytes.toLocaleString()} B` : '—',

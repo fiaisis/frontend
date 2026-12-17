@@ -1,69 +1,61 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  STORED_MAX,
-  STORED_MIN,
   boundToText,
   domainFraction,
-  floatDomainToStored,
-  floatToStored,
   formatDomainValue,
   formatWindowDomain,
-  storedDomainToFloat,
-  storedToFloat,
+  physicalDomainToStored,
+  physicalToStored,
   windowDecimals,
 } from './scale';
 
 import type { VoxelScale } from './scale';
 
 /**
- * The map between float units and stored voxels. A wrong value here does not crash anything, it draws a
- * volume that looks like a volume, so the arithmetic is pinned rather than trusted.
+ * The map from the reconstruction's units to the file's own. A wrong value here does not crash anything: it
+ * draws a volume that looks like a volume and prints a number that reads fine, so the arithmetic is pinned.
  */
 const SCALE: VoxelScale = { offset: -1, factor: 0.002 };
 
-describe('floatToStored and storedToFloat', () => {
-  it('inverts to within one stored step', () => {
-    for (const value of [-1, 0, 0.0037, 0.5, 12.25]) {
-      expect(Math.abs(storedToFloat(floatToStored(value, SCALE), SCALE) - value)).toBeLessThan(SCALE.factor);
+describe('physicalToStored', () => {
+  it('inverts the map the writer wrote', () => {
+    // reconstruction = offset + factor x file value, so the file value is that quotient and nothing else.
+    for (const value of [0, 1, 100, 20984, 65535]) {
+      expect(physicalToStored(SCALE.offset + SCALE.factor * value, SCALE)).toBeCloseTo(value, 8);
     }
   });
 
-  it('maps the offset to zero and one factor above it to one', () => {
-    expect(floatToStored(SCALE.offset, SCALE)).toBe(0);
-    expect(floatToStored(SCALE.offset + SCALE.factor, SCALE)).toBeCloseTo(1, 10);
+  it('does not clip: a bound outside the file range stays where it is', () => {
+    // Clamping belongs to a texture, where an out-of-range value has to be pulled back to something drawable.
+    // Here it would move a window bound or a histogram edge and leave a plausible number behind.
+    expect(physicalToStored(-500, SCALE)).toBeCloseTo((-500 - SCALE.offset) / SCALE.factor, 8);
+    expect(physicalToStored(500, SCALE)).toBeCloseTo((500 - SCALE.offset) / SCALE.factor, 8);
   });
 
-  it('clips both ends rather than writing an out-of-range voxel', () => {
-    // The texture is uint16, so an unclipped value wraps and paints a dark speck somewhere no one can
-    // explain. The writer clips too; the viewer must not disagree with it.
-    expect(floatToStored(-500, SCALE)).toBe(STORED_MIN);
-    expect(floatToStored(500, SCALE)).toBe(STORED_MAX);
-  });
-
-  it('falls back to the stored minimum when the scale cannot divide', () => {
+  it('leaves the value alone when the scale cannot divide', () => {
+    // A float-stored asset carries no map at all. Answering 0 would invent a bound at the bottom of a range.
     for (const factor of [0, NaN, Infinity]) {
-      expect(floatToStored(0.2, { offset: 0, factor })).toBe(STORED_MIN);
+      expect(physicalToStored(0.2, { offset: 0, factor })).toBe(0.2);
     }
+  });
+
+  it('passes a value that is not a number through for the formatter to handle', () => {
+    expect(Number.isNaN(physicalToStored(NaN, SCALE))).toBe(true);
   });
 });
 
-describe('domain conversion', () => {
+describe('physicalDomainToStored', () => {
   it('converts both ends through the same map, keeping the order', () => {
-    const stored = floatDomainToStored([0.01, 0.02], SCALE);
-    expect(stored[0]).toBeLessThan(stored[1]);
-    expect(storedDomainToFloat(stored, SCALE)).toEqual([
-      storedToFloat(stored[0], SCALE),
-      storedToFloat(stored[1], SCALE),
-    ]);
+    const file = physicalDomainToStored([SCALE.offset, SCALE.offset + SCALE.factor * 65535], SCALE);
+    expect(file[0]).toBeCloseTo(0, 8);
+    expect(file[1]).toBeCloseTo(65535, 6);
+    expect(file[0]).toBeLessThan(file[1]);
   });
 
-  it('keeps a whole-range domain inside the stored range', () => {
-    // Close to rather than equal to the range ends: the stored value is a float on its way into a uint16
-    // array, where it lands on 65535 exactly.
-    const stored = floatDomainToStored([SCALE.offset, SCALE.offset + SCALE.factor * 65535], SCALE);
-    expect(stored[0]).toBeCloseTo(STORED_MIN, 6);
-    expect(stored[1]).toBeCloseTo(STORED_MAX, 6);
+  it('is what an unrescaled asset leaves untouched', () => {
+    const identity: VoxelScale = { offset: 0, factor: 1 };
+    expect(physicalDomainToStored([-0.9, 0.4], identity)).toEqual([-0.9, 0.4]);
   });
 });
 
@@ -153,11 +145,5 @@ describe('boundToText', () => {
     expect(Number(boundToText(-0.00122029, 5))).toBeCloseTo(-0.00122, 8);
     expect(boundToText(65535, 0)).toBe('65535');
     expect(boundToText(NaN, 5)).toBe('');
-  });
-});
-
-describe('the stored range', () => {
-  it('is the whole of uint16, which the shader and the writer both assume', () => {
-    expect([STORED_MIN, STORED_MAX]).toEqual([0, 65535]);
   });
 });

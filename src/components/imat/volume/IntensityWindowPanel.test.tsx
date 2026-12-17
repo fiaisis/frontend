@@ -85,6 +85,16 @@ describe('IntensityWindowPanel', () => {
     expect(onWindowChange).toHaveBeenLastCalledWith([52606, 61000]);
   });
 
+  test('a typed bound lands on a value the file can hold', () => {
+    // The units on show are the integers stored in the asset, so 40000.6 is not a place a window can sit and
+    // committing it would leave the field reading a number the file cannot contain.
+    const { onWindowChange } = setup();
+
+    typeAndCommit(low(), '40000.6');
+    expect(onWindowChange).toHaveBeenLastCalledWith([40001, 60445]);
+    expect(low()).toHaveValue(40001);
+  });
+
   test('a bound typed outside the data comes back saying what was actually applied', () => {
     // A field left reading 900000 while the window sat at the top of the data would be a lie, and the window
     // would be the truth. The field is corrected instead.

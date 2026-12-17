@@ -106,17 +106,25 @@ export type VolumeMeta = {
   downsample: number[];
   /** Per-axis integer strides used to reach the preview level. */
   previewDownsample: number[];
-  /** Stored value -> float: `value * scaleFactor + scaleOffset`. */
+  /**
+   * The map out of the file's own units: `reconstruction = scaleOffset + scaleFactor x file value`. Both are
+   * shown in the run information list, because they are the only way back to the reconstruction's numbers.
+   */
   scaleOffset: number;
   scaleFactor: number;
-  /** The writer's suggested window, already flipped for transmission-like data where needed. */
+  /**
+   * The writer's suggested window, already flipped for transmission-like data where needed. In the file's own
+   * units, like every intensity the viewer holds: `loader.ts` converts on the way in and nothing does it again.
+   */
   window: Domain;
-  /** Raw data range of the preview, which is the window's hard limit. */
+  /** Data range of the asset, and the window's hard limit. File units. */
   dataDomain: Domain;
   /** True when bright stored values mean thin sample, so the viewer shades it the other way round. */
   invert: boolean;
+  /** The value the reduction called the surrounding medium, in file units. */
   background: number;
   backgroundFraction: number;
+  /** Percentiles over the asset, file units, for anything that wants a distribution rather than a range. */
   min: number;
   p01: number;
   p50: number;
@@ -138,7 +146,7 @@ export type VolumeMeta = {
 };
 
 export type VolumeHistogram = {
-  /** Bin edges, length `counts.length + 1`, in float units. */
+  /** Bin edges, length `counts.length + 1`, in the file's own units - mapped in `loader.ts`. */
   edges: Float32Array;
   counts: Uint32Array;
 };
@@ -150,8 +158,6 @@ export type VolumeLevel = {
   shape: [number, number, number];
   /** Stored 16-bit values, C-ordered with x fastest - upload this to the GPU unchanged. */
   data: Uint16Array;
-  scaleOffset: number;
-  scaleFactor: number;
   /** Compressed bytes on the wire, which is what the progress bar counts. */
   bytes: number;
   /**

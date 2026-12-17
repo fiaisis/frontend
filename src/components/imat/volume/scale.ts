@@ -1,42 +1,42 @@
 /**
- * Converting between the two unit systems an IMAT 3D preview is described in.
+ * Converting the reconstruction's units into the file's own units.
  *
- * The asset's *metadata* — window, percentiles, histogram edges, isosurface level — is in the float units of
- * the reconstruction, because that is what reduction measured and what the 2D slice viewer shows, and users
- * compare the two. The asset's *voxels* are 16-bit unsigned integers, because that is what fits in a texture
- * and what the shader windows. Reduction stores the linear map between them as `scale_offset` and
- * `scale_factor`, the same map Mantid Imaging applies when it writes the TIFF slices.
+ * The asset stores voxels as 16-bit integers and describes them with attributes - window, percentiles,
+ * histogram edges - in the float units of the reconstruction. Reduction records the linear map between the two
+ * as `scale_offset` and `scale_factor`, the same map Mantid Imaging applies when it writes the TIFF slices:
  *
- * So every number that reaches the shader goes through here, and every number shown to a user stays in float
- * units. Getting this wrong does not crash anything: it shows a volume that looks like a volume.
+ *     reconstruction = scale_offset + scale_factor x file value
+ *
+ * The viewer displays **file values**, because that is what the 2D slice viewer shows: `image_service.py`
+ * rescales nothing, so a pixel read off a TIFF and a window bound in the 3D panel are then the same number.
+ * Everything in state is therefore in file units, and this module converts the attributes once, where they are
+ * read in `loader.ts`. Nothing converts afterwards. Getting that wrong does not crash anything: it shows a
+ * volume that looks like a volume, which is how a histogram once came to occupy one pixel of its own axis.
  */
 
 import type { Domain } from '@h5web/shared/vis-models';
-
-/** The stored range is the whole of uint16; the writer clips to it. */
-export const STORED_MIN = 0;
-export const STORED_MAX = 65535;
 
 export type VoxelScale = {
   offset: number;
   factor: number;
 };
 
-export function floatToStored(value: number, scale: VoxelScale): number {
-  if (!Number.isFinite(scale.factor) || scale.factor === 0) return STORED_MIN;
-  return Math.min(STORED_MAX, Math.max(STORED_MIN, (value - scale.offset) / scale.factor));
+/**
+ * The reconstruction's units -> the file's own units, without clamping.
+ *
+ * Unclamped deliberately. Clamping belongs to a texture, where a value outside the drawable range has to be
+ * pulled back to something that renders; here the same clamp would move a window bound or a histogram edge and
+ * still leave a plausible-looking number. Attributes that describe a map which cannot be inverted - a zero or
+ * missing factor - are left alone, which is the honest answer: the file's values are then its own.
+ */
+export function physicalToStored(value: number, scale: VoxelScale): number {
+  if (!Number.isFinite(value) || !Number.isFinite(scale.factor) || scale.factor === 0) return value;
+  return (value - scale.offset) / scale.factor;
 }
 
-export function storedToFloat(value: number, scale: VoxelScale): number {
-  return value * scale.factor + scale.offset;
-}
-
-export function floatDomainToStored(domain: Domain, scale: VoxelScale): Domain {
-  return [floatToStored(domain[0], scale), floatToStored(domain[1], scale)];
-}
-
-export function storedDomainToFloat(domain: Domain, scale: VoxelScale): Domain {
-  return [storedToFloat(domain[0], scale), storedToFloat(domain[1], scale)];
+/** The same map over a pair, for windows and data ranges. */
+export function physicalDomainToStored(domain: Domain, scale: VoxelScale): Domain {
+  return [physicalToStored(domain[0], scale), physicalToStored(domain[1], scale)];
 }
 
 /** Where a value sits inside a domain, as 0..1, for the "window at 42 % of range" readout. */

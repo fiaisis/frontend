@@ -13,6 +13,7 @@
  * waiting for it before drawing the volume would be the worst possible ordering.
  */
 
+import { physicalDomainToStored, physicalToStored, type VoxelScale } from './scale';
 import {
   VOLUME_PATHS,
   VolumeAssetError,
@@ -304,6 +305,11 @@ function shapeFrom(meta: MetaChildren, name: string, dataset: string): Shape3 {
  *
  * Kept separate from the network work so the contract with `reduce.py` is testable on its own: renaming an
  * attribute there must fail here, in a message that names the attribute.
+ *
+ * This is also the one and only place the asset's units are converted. The attributes arrive in the
+ * reconstruction's units and every one of them leaves here in the file's own units, which is what the 2D slice
+ * viewer shows; nothing downstream converts again. `scale.ts` explains why a second conversion is invisible
+ * rather than loud.
  */
 export function parseVolumeMeta(
   volume: Attrs,
@@ -312,8 +318,11 @@ export function parseVolumeMeta(
   shapes: { volume: Shape3; preview: Shape3 }
 ): VolumeMeta {
   const context = 'the 3D preview volume';
-  const min = numberAttr(volume, 'min', context);
-  const max = numberAttr(volume, 'max', context);
+  const offset = numberAttr(volume, 'scale_offset', context);
+  const factor = numberAttr(volume, 'scale_factor', context);
+  const scale: VoxelScale = { offset, factor };
+  const min = physicalToStored(numberAttr(volume, 'min', context), scale);
+  const max = physicalToStored(numberAttr(volume, 'max', context), scale);
 
   return {
     shape: shapes.volume,
@@ -321,18 +330,21 @@ export function parseVolumeMeta(
     sourceShape: shapeAttr(volume, 'source_shape', context),
     downsample: shapeAttr(volume, 'downsample', context),
     previewDownsample: shapeAttr(preview, 'downsample', 'the 3D preview level'),
-    scaleOffset: numberAttr(volume, 'scale_offset', context),
-    scaleFactor: numberAttr(volume, 'scale_factor', context),
-    window: [numberAttr(volume, 'window_low', context), numberAttr(volume, 'window_high', context)] as Domain,
+    scaleOffset: offset,
+    scaleFactor: factor,
+    window: physicalDomainToStored(
+      [numberAttr(volume, 'window_low', context), numberAttr(volume, 'window_high', context)] as Domain,
+      scale
+    ),
     dataDomain: [min, max] as Domain,
     // int8 in the file, because HDF5 has no boolean and h5py writes Python bools as an enum.
     invert: numberAttr(volume, 'invert_density', context) !== 0,
-    background: numberAttr(volume, 'background', context),
+    background: physicalToStored(numberAttr(volume, 'background', context), scale),
     backgroundFraction: numberAttr(volume, 'background_fraction', context),
     min,
-    p01: numberAttr(volume, 'p01', context),
-    p50: numberAttr(volume, 'p50', context),
-    p99: numberAttr(volume, 'p99', context),
+    p01: physicalToStored(numberAttr(volume, 'p01', context), scale),
+    p50: physicalToStored(numberAttr(volume, 'p50', context), scale),
+    p99: physicalToStored(numberAttr(volume, 'p99', context), scale),
     max,
     voxelSizeUnits: stringAttr(volume, 'voxel_size_units') ?? 'unknown',
     algorithm: stringAttr(provenance, 'recon_algorithm'),
@@ -371,6 +383,7 @@ export async function loadVolumeAsset({ file, onProgress, onLevel, signal }: Loa
     preview: shapeFrom(dataMeta, 'tomography_preview', VOLUME_PATHS.preview),
   };
   const meta = parseVolumeMeta(volumeAttrs, previewAttrs, provenance, shapes);
+  const scale: VoxelScale = { offset: meta.scaleOffset, factor: meta.scaleFactor };
 
   onProgress?.({ key: 'histogram', phase: 'histogram', loaded: 0, total: null });
   const [counts, edges] = await explain(async () =>
@@ -381,7 +394,13 @@ export async function loadVolumeAsset({ file, onProgress, onLevel, signal }: Loa
   );
   assertNotCancelled(signal);
   onProgress?.({ key: 'histogram', phase: 'histogram', loaded: 1, total: null, done: true });
-  const histogram: VolumeHistogram = { counts: counts as Uint32Array, edges: edges as Float32Array };
+  // The edges arrive measured in the reconstruction's units - the asset's `edges` dataset runs from `min` to
+  // `max` rather than over the integer range - so they are mapped here, with the counts left alone. A linear
+  // map keeps the bins in order and their heights meaningful; the axis simply reads in file units too.
+  const histogram: VolumeHistogram = {
+    counts: counts as Uint32Array,
+    edges: Float32Array.from(edges as Float32Array, (edge) => physicalToStored(edge, scale)),
+  };
 
   // The announcement is the point of this call, not its return value: it puts every dataset's wire size into
   // the progress account before a single voxel byte is asked for, which is what lets the bar be a fraction
@@ -392,8 +411,6 @@ export async function loadVolumeAsset({ file, onProgress, onLevel, signal }: Loa
   const preview: VolumeLevel = {
     shape: shapes.preview,
     data: toTypedArray(previewResponse.data, 'uint16', responseHeader(previewResponse, 'x-volume-dtype')),
-    scaleOffset: numberAttr(previewAttrs, 'scale_offset', 'the 3D preview level'),
-    scaleFactor: numberAttr(previewAttrs, 'scale_factor', 'the 3D preview level'),
     bytes: previewResponse.data.byteLength,
     uncompressedBytes: Number(responseHeader(previewResponse, 'x-volume-bytes')) || previewResponse.data.byteLength,
   };
@@ -403,8 +420,6 @@ export async function loadVolumeAsset({ file, onProgress, onLevel, signal }: Loa
   const volume: VolumeLevel = {
     shape: shapes.volume,
     data: toTypedArray(volumeResponse.data, 'uint16', responseHeader(volumeResponse, 'x-volume-dtype')),
-    scaleOffset: meta.scaleOffset,
-    scaleFactor: meta.scaleFactor,
     bytes: volumeResponse.data.byteLength,
     uncompressedBytes: Number(responseHeader(volumeResponse, 'x-volume-bytes')) || volumeResponse.data.byteLength,
   };
