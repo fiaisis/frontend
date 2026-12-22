@@ -157,6 +157,7 @@ describe('Reduction history page', () => {
     }).as('getLoqJobs');
 
     cy.visitFia('/fia/reduction-history');
+    cy.title().should('eq', 'Reduction history | FIA');
 
     cy.wait('@getRunners');
     cy.wait('@getAllCount');
@@ -176,6 +177,7 @@ describe('Reduction history page', () => {
     cy.wait('@getLoqJobs');
 
     cy.location('pathname').should('eq', '/fia/reduction-history/LOQ');
+    cy.title().should('eq', 'Reduction history | FIA');
     cy.get('[aria-label="breadcrumb"]').within(() => {
       cy.contains('[aria-current="page"]', 'LOQ').should('be.visible');
     });
@@ -436,12 +438,15 @@ describe('Reduction history page', () => {
     cy.screenshot('imat-view-menu-desktop', { capture: 'viewport' });
     cy.contains('[role="option"]', 'Stack viewer').click();
     cy.location('pathname').should('eq', '/fia/reduction-history/IMAT/stack-viewer');
+    cy.title().should('eq', 'IMAT stack viewer | FIA');
     cy.get(viewSelect).should('contain', 'Stack viewer').click();
     cy.contains('[role="option"]', 'Latest image').click();
     cy.location('pathname').should('eq', '/fia/reduction-history/IMAT/latest-image');
+    cy.title().should('eq', 'IMAT latest image | FIA');
     cy.get(viewSelect).should('contain', 'Latest image').click();
     cy.contains('[role="option"]', 'Reduction history').click();
     cy.location('pathname').should('eq', '/fia/reduction-history/IMAT');
+    cy.title().should('eq', 'Reduction history | FIA');
 
     cy.viewport(375, 812);
     cy.get('[role="group"][aria-label="Page controls"]').should(($controls) => {
@@ -461,6 +466,40 @@ describe('Reduction history page', () => {
     cy.screenshot('imat-view-menu-mobile', { capture: 'viewport' });
     cy.get('[role="listbox"]').trigger('keydown', { key: 'Escape' });
     cy.get(viewSelect).should('have.focus');
+  });
+
+  it('defaults an IMAT rerun to the original runner and lets the user switch families', () => {
+    cy.viewport(1280, 720);
+    const job = { ...imatJobsResponse[0], runner_image: 'ghcr.io/fiaisis/mantid@sha256:abc123' };
+    cy.intercept('GET', /\/api\/instrument\/IMAT\/jobs\/count\?.*$/, { body: { count: 1 } });
+    cy.intercept('GET', /\/api\/instrument\/IMAT\/jobs\?.*$/, { body: [job] });
+    cy.intercept('GET', /\/api\/job\/302$/, { body: job });
+    cy.intercept('GET', /\/api\/jobs\/runners$/, {
+      body: { 'sha256:newer': '6.10.0', 'sha256:abc123': '6.9.0' },
+    });
+    cy.intercept('GET', /\/api\/jobs\/runners\/mantidimaging$/, {
+      body: { 'sha256:abc123': '3.1.0' },
+    }).as('getImagingRunners');
+    cy.intercept('POST', /\/api\/script\/analyse$/, (req) => {
+      req.reply({ body: { content_hash: req.body.content_hash, parses: true, diagnostics: [], truncated: false } });
+    });
+    cy.intercept('POST', /\/api\/job\/rerun$/, { body: 303 }).as('rerunImatJob');
+
+    cy.visitFia('/fia/reduction-history/IMAT');
+    cy.get('tr[aria-label="View reduction 302 details"]').click();
+    cy.get('[data-testid="reduction-details-modal"]').contains('a', 'Value editor').click();
+    cy.location('pathname').should('eq', '/fia/reduction-history/IMAT/value-editor-302');
+
+    cy.wait('@getImagingRunners');
+    cy.get('#runner-version').should('contain.text', 'Mantid 6.9.0').click();
+    cy.contains('[role="option"]', 'Mantid Imaging 3.1.0').click();
+    cy.contains('button', 'Rerun with changes').should('be.enabled').click();
+
+    cy.wait('@rerunImatJob').its('request.body').should('deep.equal', {
+      job_id: '302',
+      runner_image: 'ghcr.io/fiaisis/mantidimaging@sha256:abc123',
+      script: job.script.value,
+    });
   });
 
   it('opens a generic IMAT stack viewer and loads stacks only after selection', () => {

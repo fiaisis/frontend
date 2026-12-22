@@ -21,6 +21,7 @@ import { useHistory, useLocation } from 'react-router-dom';
 import { getViewerPlotSx } from '../components/experimentViewer/styles';
 import ImatStackJobTree from '../components/imat/ImatStackJobTree';
 import ImatStackPlot from '../components/imat/ImatStackPlot';
+import { useVolumeAsset } from '../components/imat/volume/useVolumeAsset';
 import { getJobTableChromeColors, JOB_TABLE_TOOLBAR_CONTROL_HEIGHT } from '../components/jobs/constants';
 import NavArrows from '../components/navigation/NavArrows';
 import PageHeader from '../components/navigation/PageHeader';
@@ -32,6 +33,12 @@ import { parseJobOutputs } from '../lib/hooks';
 import type { ViewerSize } from '../components/imat/ImatStackPlot';
 import type { Job } from '../lib/types';
 import type { CustomDomain, Domain } from '@h5web/lib';
+
+/**
+ * The 3D view is loaded on demand. three.js, the shaders and the volume loader are a sizeable chunk, and most
+ * visits to this page are a glance at one slice — they should not pay for it.
+ */
+const ImatVolumePanel = React.lazy(() => import('../components/imat/volume/ImatVolumePanel'));
 
 type ImatImagePayload = {
   data: number[];
@@ -58,8 +65,6 @@ type IMATViewerProps = {
 };
 
 const VIEWER_SIZES: readonly ViewerSize[] = ['fit', 'small', 'medium', 'large', 'full'];
-// Equal side widths keep the image details centred in the toolbar.
-const STACK_TOOLBAR_SIDE_WIDTH = 240;
 const STACK_INTENSITY_DOMAIN: Domain = [0, 65535];
 
 const isViewerSize = (value: string | null): value is ViewerSize =>
@@ -74,6 +79,39 @@ const getJobId = (value: string | null): number | null => {
 const getImageIndex = (value: string | null): number => {
   const index = Number(value);
   return Number.isSafeInteger(index) && index >= 0 ? index : 0;
+};
+
+/**
+ * Which viewer is showing. The name of the control is the product's answer to "is this a different viewer or
+ * the same one rotated": it is the same data, seen in two ways, so the choice is 2D or 3D rather than a list
+ * of technologies.
+ */
+type ViewerMode = '2d' | '3d';
+
+const VIEWER_MODES: readonly ViewerMode[] = ['2d', '3d'];
+const VIEWER_MODE_QUERY_PARAM = 'view';
+const VIEWER_MODE_STORAGE_KEY = 'fia.imat.viewerMode';
+
+const isViewerMode = (value: string | null): value is ViewerMode =>
+  value !== null && VIEWER_MODES.includes(value as ViewerMode);
+
+const readStoredViewerMode = (): ViewerMode => {
+  try {
+    return isViewerMode(window.localStorage.getItem(VIEWER_MODE_STORAGE_KEY))
+      ? (window.localStorage.getItem(VIEWER_MODE_STORAGE_KEY) as ViewerMode)
+      : '2d';
+  } catch {
+    // Private mode, blocked storage, or no window at all in a test: the default is fine.
+    return '2d';
+  }
+};
+
+const rememberViewerMode = (mode: ViewerMode): void => {
+  try {
+    window.localStorage.setItem(VIEWER_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Not worth failing a page load over a preference.
+  }
 };
 
 const isSuccessfulImatJob = (job: Job): boolean =>
@@ -148,6 +186,10 @@ const IMATViewer: React.FC<IMATViewerProps> = ({ mode, showNav = true }) => {
   const [directoryPath, setDirectoryPath] = React.useState<string | null>(null);
   const [isSliding, setIsSliding] = React.useState(false);
   const [viewerSize, setViewerSize] = React.useState<ViewerSize>(initialViewerSize);
+  const initialViewerMode = isViewerMode(queryParams.get(VIEWER_MODE_QUERY_PARAM))
+    ? (queryParams.get(VIEWER_MODE_QUERY_PARAM) as ViewerMode)
+    : readStoredViewerMode();
+  const [viewerMode, setViewerMode] = React.useState<ViewerMode>(initialViewerMode);
   const [stackCustomIntensityDomain, setStackCustomIntensityDomain] = React.useState<CustomDomain>([null, null]);
   const locationSearchRef = React.useRef(location.search);
   locationSearchRef.current = location.search;
@@ -262,12 +304,20 @@ const IMATViewer: React.FC<IMATViewerProps> = ({ mode, showNav = true }) => {
     const params = new URLSearchParams(location.search);
     const nextImageIndex = getImageIndex(params.get('imageIndex'));
     const nextViewerSize = isViewerSize(params.get('viewerSize')) ? (params.get('viewerSize') as ViewerSize) : 'fit';
+    const nextViewerMode = isViewerMode(params.get(VIEWER_MODE_QUERY_PARAM))
+      ? (params.get(VIEWER_MODE_QUERY_PARAM) as ViewerMode)
+      : '2d';
     setCurrentImageIndex((current) => (current === nextImageIndex ? current : nextImageIndex));
     setViewerSize((current) => (current === nextViewerSize ? current : nextViewerSize));
+    // A shared link that says 3D is a request to look in 3D; a link that says nothing is not a request to
+    // override the user's own saved preference.
+    if (params.get(VIEWER_MODE_QUERY_PARAM) !== null) {
+      setViewerMode((current) => (current === nextViewerMode ? current : nextViewerMode));
+    }
   }, [location.search, mode]);
 
   const replaceViewerQueryParam = React.useCallback(
-    (name: 'imageIndex' | 'viewerSize', value: string, defaultValue: string): void => {
+    (name: 'imageIndex' | 'viewerSize' | typeof VIEWER_MODE_QUERY_PARAM, value: string, defaultValue: string): void => {
       const params = new URLSearchParams(locationSearchRef.current);
       params.delete('instrument');
       if (value === defaultValue) {
@@ -519,15 +569,80 @@ const IMATViewer: React.FC<IMATViewerProps> = ({ mode, showNav = true }) => {
     replaceViewerQueryParam('imageIndex', index.toString(), '0');
   };
 
+  // The one place that changes the dimension, so the toggle, the saved preference and the URL are always set
+  // together and cannot drift apart.
+  const switchViewerMode = React.useCallback(
+    (next: ViewerMode): void => {
+      setViewerMode(next);
+      rememberViewerMode(next);
+      replaceViewerQueryParam(VIEWER_MODE_QUERY_PARAM, next, '2d');
+    },
+    [replaceViewerQueryParam]
+  );
+
+  const handleViewerModeChange = React.useCallback(
+    (_event: React.MouseEvent<HTMLElement>, value: ViewerMode | null): void => {
+      if (!value) return;
+      switchViewerMode(value);
+    },
+    [switchViewerMode]
+  );
+
   const handleViewerSizeChange = (_event: React.MouseEvent<HTMLElement>, value: ViewerSize | null): void => {
     if (!value) return;
     setViewerSize(value);
     replaceViewerQueryParam('viewerSize', value, 'fit');
   };
 
+  // The 3D preview is looked up whenever a run is selected (one small request, which is what lets the `3D`
+  // button explain itself) but only downloaded while the 3D view is actually showing.
+  const volume = useVolumeAsset({ job: mode === 'stack' ? selectedJob : null, active: viewerMode === '3d' });
+
+  const runLabel = selectedJob?.run?.filename?.split(/[\\/]/).pop() ?? null;
+
+  const viewerModeHint = React.useMemo((): string => {
+    if (!selectedJob) return 'Select a stack to view it in 3D';
+    if (volume.availability === 'missing') return volume.availabilityHint ?? 'This run has no 3D preview';
+    if (volume.availability === 'forbidden')
+      return volume.availabilityHint ?? 'You do not have access to this experiment';
+    if (volume.availability === 'error') return volume.availabilityHint ?? 'Could not check for a 3D preview';
+    if (volume.availability === 'available') return 'View this run as a 3D volume';
+    return 'Checking for a 3D preview…';
+  }, [selectedJob, volume.availability, volume.availabilityHint]);
+
+  const toggleGroupSx = {
+    borderRadius: 0,
+    '& .MuiToggleButton-root': {
+      flex: '1 1 0',
+      minWidth: 0,
+      px: 0.5,
+      height: JOB_TABLE_TOOLBAR_CONTROL_HEIGHT,
+      borderRadius: 0,
+      borderWidth: '0 1px',
+      borderColor: viewerChrome.border,
+      color: viewerChrome.text,
+      textTransform: 'none',
+      '&:hover': { backgroundColor: viewerChrome.hover, color: viewerChrome.accent },
+      '&:focus-visible': { outline: `2px solid ${viewerChrome.accent}`, outlineOffset: -2 },
+      '&.Mui-selected': {
+        color: viewerChrome.accent,
+        backgroundColor: alpha(viewerChrome.accent, 0.12),
+        boxShadow: `inset 0 -2px 0 ${viewerChrome.accent}`,
+        fontWeight: 700,
+      },
+      '&.Mui-selected:hover': { backgroundColor: alpha(viewerChrome.accent, 0.18) },
+      '&.Mui-disabled': {
+        color: alpha(viewerChrome.text, 0.42),
+        backgroundColor: viewerChrome.header,
+        borderWidth: '0 1px',
+        borderColor: viewerChrome.border,
+        boxShadow: 'none',
+      },
+    },
+  };
+
   const stackToolbarStyles = {
     minWidth: 0,
-    height: JOB_TABLE_TOOLBAR_CONTROL_HEIGHT,
     color: viewerChrome.text,
     '--h5w-toolbar--height': `${JOB_TABLE_TOOLBAR_CONTROL_HEIGHT}px`,
     '--h5w-toolbar--bgColor': viewerChrome.surface,
@@ -556,7 +671,6 @@ const IMATViewer: React.FC<IMATViewerProps> = ({ mode, showNav = true }) => {
     '--h5w-domainSlider-thumb--bgColor': viewerChrome.accent,
     '--h5w-domainSlider-thumb-auto--bgColor': viewerChrome.surface,
     [`& .${toolbarStyles.toolbar}`]: { px: 0 },
-    [`& .${toolbarStyles.controls}`]: { justifyContent: 'space-between' },
     '& button, & button > span': { borderRadius: 0 },
     '& button:focus-visible': { outline: `2px solid ${viewerChrome.accent}`, outlineOffset: -2 },
     '& [role="dialog"] > div': { border: `1px solid ${viewerChrome.border}`, boxShadow: 'none' },
@@ -668,8 +782,15 @@ const IMATViewer: React.FC<IMATViewerProps> = ({ mode, showNav = true }) => {
                 aria-label="Stack viewer controls"
                 sx={{ ...panelSx, flexShrink: 0 }}
               >
-                <Box sx={stackToolbarStyles}>
-                  <Toolbar>
+                <Box
+                  sx={{
+                    ...stackToolbarStyles,
+                    display: 'grid',
+                    gridTemplateColumns: { xs: 'minmax(0, 1fr) 120px', sm: 'minmax(0, 1fr) auto minmax(0, 1fr)' },
+                    alignItems: 'center',
+                  }}
+                >
+                  {viewerMode === '2d' && (
                     <ToggleButtonGroup
                       value={viewerSize}
                       exclusive
@@ -678,37 +799,10 @@ const IMATViewer: React.FC<IMATViewerProps> = ({ mode, showNav = true }) => {
                       aria-label="viewer size"
                       disabled={!selectedJob || stackImages.length === 0}
                       sx={{
-                        width: STACK_TOOLBAR_SIDE_WIDTH,
-                        maxWidth: '100%',
-                        borderRadius: 0,
-                        '& .MuiToggleButton-root': {
-                          flex: '1 1 0',
-                          minWidth: 0,
-                          px: 0.75,
-                          height: JOB_TABLE_TOOLBAR_CONTROL_HEIGHT,
-                          borderRadius: 0,
-                          borderWidth: '0 1px',
-                          borderColor: viewerChrome.border,
-                          color: viewerChrome.text,
-                          textTransform: 'none',
-                          '&:first-of-type, &:first-of-type.Mui-disabled': { borderLeft: 0 },
-                          '&:hover': { backgroundColor: viewerChrome.hover, color: viewerChrome.accent },
-                          '&:focus-visible': { outline: `2px solid ${viewerChrome.accent}`, outlineOffset: -2 },
-                          '&.Mui-selected': {
-                            color: viewerChrome.accent,
-                            backgroundColor: alpha(viewerChrome.accent, 0.12),
-                            boxShadow: `inset 0 -2px 0 ${viewerChrome.accent}`,
-                            fontWeight: 700,
-                          },
-                          '&.Mui-selected:hover': { backgroundColor: alpha(viewerChrome.accent, 0.18) },
-                          '&.Mui-disabled': {
-                            color: alpha(viewerChrome.text, 0.42),
-                            backgroundColor: viewerChrome.header,
-                            borderWidth: '0 1px',
-                            borderColor: viewerChrome.border,
-                            boxShadow: 'none',
-                          },
-                        },
+                        ...toggleGroupSx,
+                        width: '100%',
+                        maxWidth: 240,
+                        '& .MuiToggleButton-root:first-of-type': { borderLeft: 0 },
                       }}
                     >
                       <ToggleButton value="fit" aria-label="fit" title="Fit the image to the viewing area">
@@ -727,84 +821,115 @@ const IMATViewer: React.FC<IMATViewerProps> = ({ mode, showNav = true }) => {
                         100%
                       </ToggleButton>
                     </ToggleButtonGroup>
+                  )}
 
+                  {viewerMode === '2d' && selectedJob && stackImages.length > 0 && (
                     <Box
                       sx={{
+                        gridColumn: { xs: '1 / -1', sm: '2' },
+                        gridRow: { xs: 2, sm: 1 },
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: 1,
-                        width: { xs: 140, sm: 180, lg: 240 },
+                        maxWidth: { sm: 140, lg: 240 },
                         minWidth: 0,
                       }}
                     >
-                      {selectedJob && stackImages.length > 0 && (
-                        <>
-                          <Typography
-                            variant="body2"
-                            sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
-                          >
-                            Image {currentImageIndex + 1} of {stackImages.length}
-                          </Typography>
+                      <Typography
+                        variant="body2"
+                        sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
+                      >
+                        Image {currentImageIndex + 1} of {stackImages.length}
+                      </Typography>
 
-                          <Typography
-                            variant="caption"
-                            title={stackImages[currentImageIndex]}
-                            sx={{
-                              color: alpha(viewerChrome.text, 0.75),
-                              minWidth: 0,
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {stackImages[currentImageIndex]}
-                          </Typography>
-                        </>
-                      )}
+                      <Typography
+                        variant="caption"
+                        title={stackImages[currentImageIndex]}
+                        sx={{
+                          color: alpha(viewerChrome.text, 0.75),
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {stackImages[currentImageIndex]}
+                      </Typography>
                     </Box>
+                  )}
 
-                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', width: STACK_TOOLBAR_SIDE_WIDTH }}>
-                      <DomainWidget
-                        dataDomain={STACK_INTENSITY_DOMAIN}
-                        customDomain={stackCustomIntensityDomain}
-                        scaleType={ScaleType.Linear}
-                        disabled={!selectedJob || !stackDataset}
-                        onCustomDomainChange={setStackCustomIntensityDomain}
-                      />
-                    </Box>
-                  </Toolbar>
+                  {/* Keep the dimension switch outside the toolbar's overflow menu so there's always a way back to 2D. */}
+                  <Box
+                    sx={{ gridColumn: '-2 / -1', gridRow: 1, display: 'flex', justifyContent: 'flex-end', minWidth: 0 }}
+                  >
+                    {viewerMode === '2d' && (
+                      <Toolbar>
+                        <DomainWidget
+                          dataDomain={STACK_INTENSITY_DOMAIN}
+                          customDomain={stackCustomIntensityDomain}
+                          scaleType={ScaleType.Linear}
+                          disabled={!selectedJob || !stackDataset}
+                          onCustomDomainChange={setStackCustomIntensityDomain}
+                        />
+                      </Toolbar>
+                    )}
+                    <Tooltip title={viewerModeHint} placement="top">
+                      <ToggleButtonGroup
+                        value={viewerMode}
+                        exclusive
+                        onChange={handleViewerModeChange}
+                        size="small"
+                        aria-label="viewer dimension"
+                        disabled={!selectedJob}
+                        sx={{
+                          ...toggleGroupSx,
+                          flex: '0 0 80px',
+                          '& .MuiToggleButton-root:last-of-type': { borderRight: 0 },
+                        }}
+                      >
+                        <ToggleButton value="2d" aria-label="2D">
+                          2D
+                        </ToggleButton>
+                        <ToggleButton value="3d" aria-label="3D">
+                          3D
+                        </ToggleButton>
+                      </ToggleButtonGroup>
+                    </Tooltip>
+                  </Box>
                 </Box>
 
-                <Box
-                  sx={{
-                    px: 2,
-                    height: JOB_TABLE_TOOLBAR_CONTROL_HEIGHT + 1,
-                    boxSizing: 'border-box',
-                    display: 'flex',
-                    alignItems: 'center',
-                    backgroundColor: viewerChrome.header,
-                    borderTop: `1px solid ${viewerChrome.border}`,
-                  }}
-                >
-                  <Slider
-                    aria-label="Stack image"
-                    disabled={!selectedJob || stackImages.length === 0}
-                    value={selectedJob && stackImages.length > 0 ? currentImageIndex : 0}
-                    min={0}
-                    max={Math.max(0, stackImages.length - 1)}
-                    onChange={handleSliderChange}
-                    onChangeCommitted={handleSliderChangeCommitted}
-                    valueLabelDisplay="auto"
-                    valueLabelFormat={(v: number) => `Index: ${v}`}
-                    slots={{ valueLabel: StackImageValueLabel }}
+                {viewerMode === '2d' ? (
+                  <Box
                     sx={{
-                      color: viewerChrome.accent,
-                      '& .MuiSlider-thumb': { width: 14, height: 14, borderRadius: 0 },
-                      '& .MuiSlider-rail, & .MuiSlider-track': { borderRadius: 0 },
+                      px: 2,
+                      height: JOB_TABLE_TOOLBAR_CONTROL_HEIGHT + 1,
+                      boxSizing: 'border-box',
+                      display: 'flex',
+                      alignItems: 'center',
+                      backgroundColor: viewerChrome.header,
+                      borderTop: `1px solid ${viewerChrome.border}`,
                     }}
-                  />
-                </Box>
+                  >
+                    <Slider
+                      aria-label="Stack image"
+                      disabled={!selectedJob || stackImages.length === 0}
+                      value={selectedJob && stackImages.length > 0 ? currentImageIndex : 0}
+                      min={0}
+                      max={Math.max(0, stackImages.length - 1)}
+                      onChange={handleSliderChange}
+                      onChangeCommitted={handleSliderChangeCommitted}
+                      valueLabelDisplay="auto"
+                      valueLabelFormat={(v: number) => `Index: ${v}`}
+                      slots={{ valueLabel: StackImageValueLabel }}
+                      sx={{
+                        color: viewerChrome.accent,
+                        '& .MuiSlider-thumb': { width: 14, height: 14, borderRadius: 0 },
+                        '& .MuiSlider-rail, & .MuiSlider-track': { borderRadius: 0 },
+                      }}
+                    />
+                  </Box>
+                ) : null}
               </Paper>
               {selectedJobError ? (
                 <Alert severity="error">{selectedJobError}</Alert>
@@ -834,6 +959,16 @@ const IMATViewer: React.FC<IMATViewerProps> = ({ mode, showNav = true }) => {
                     Use Search to find a stack. Leave the search empty to browse all successful IMAT reductions.
                   </Typography>
                 </Box>
+              ) : viewerMode === '3d' ? (
+                <React.Suspense
+                  fallback={
+                    <Box sx={{ ...panelSx, mt: '-1px', display: 'flex', justifyContent: 'center', p: 4 }}>
+                      <CircularProgress aria-label="Loading the 3D viewer" />
+                    </Box>
+                  }
+                >
+                  <ImatVolumePanel volume={volume} chrome={viewerChrome} runLabel={runLabel} />
+                </React.Suspense>
               ) : (
                 <Box
                   sx={{

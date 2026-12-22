@@ -16,7 +16,9 @@ describe('Stack viewer search', () => {
       },
     });
     cy.intercept('GET', '**/instrument/IMAT/jobs*', { body: [] });
-    cy.intercept('GET', '**/find_file/**', { body: '/data' });
+    cy.intercept('GET', '**/find_file/**', (req) => {
+      req.reply(req.query.filename === '.' ? { body: '/data' } : { statusCode: 400 });
+    });
     cy.intercept('GET', '**/imat/list-images*', { body: ['frame-1.tif'] });
     const frame = new Uint16Array(1024 * 512);
     for (let row = 192; row < 320; row += 1) frame.fill(65535, row * 1024 + 384, row * 1024 + 640);
@@ -68,6 +70,7 @@ describe('Stack viewer search', () => {
       cy.location('search').should(size === 'fit' ? 'not.contain' : 'contain', `viewerSize=${size}`);
     });
     cy.get('button[aria-label="75%"]').click({ scrollBehavior: false });
+    cy.viewport(1280, 720);
     cy.reload();
     cy.wait('@stackImage');
     cy.get('button[aria-label="75%"]').should('have.attr', 'aria-pressed', 'true');
@@ -87,7 +90,15 @@ describe('Stack viewer search', () => {
       const featureWidth = (yellowPixels * canvas.getBoundingClientRect().width) / copy.width;
       expect(featureWidth, '75% uses the loaded image dimensions').to.be.closeTo(192, 2);
     });
-    cy.screenshot('imat-stack-large-page');
+    cy.get('button[aria-label="3D"]').should('be.visible');
+    cy.screenshot('imat-stack-large-page', { capture: 'viewport' });
+
+    cy.get('button[aria-label="3D"]').click();
+    cy.contains('This run has no 3D preview').should('be.visible');
+    cy.get('[aria-label="viewer size"]').should('not.exist');
+    cy.get('button[aria-label="2D"]').click();
+    cy.get('button[aria-label="75%"]').should('have.attr', 'aria-pressed', 'true');
+    cy.get(plot).should('be.visible');
   });
 
   it('waits for Search, accepts a blank search for all stacks, and clears without reloading', () => {
