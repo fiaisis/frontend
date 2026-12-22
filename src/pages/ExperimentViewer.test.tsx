@@ -127,6 +127,9 @@ const renderViewer = (path = outputLink(), nextPath = outputLink('other.nxs')): 
   );
 };
 
+const findExpandedReduction = (name: RegExp): Promise<HTMLElement> =>
+  screen.findByRole('button', { name, expanded: true }, { timeout: 5000 });
+
 // Complete search, navigation, and dataset-selection flows take longer with coverage enabled.
 describe('Experiment viewer', { timeout: 30000 }, () => {
   beforeEach(() => {
@@ -159,10 +162,7 @@ describe('Experiment viewer', { timeout: 30000 }, () => {
 
         await waitFor(() => expect(fetchData1D).toHaveBeenCalledWith(`/data/${firstOutput}`, '/primary', undefined));
         expect(fiaApi.get).toHaveBeenCalledExactlyOnceWith('/job/7');
-        expect(screen.getByRole('button', { name: /LOQ7.nxs/, current: true })).toHaveAttribute(
-          'aria-expanded',
-          'true'
-        );
+        expect(await findExpandedReduction(/LOQ7.nxs/)).toHaveAttribute('aria-current', 'true');
         expect(screen.getByRole('checkbox', { name: firstOutput })).toBeChecked();
         expect(screen.getByRole('checkbox', { name: 'second.nxs' })).not.toBeChecked();
         expect(screen.queryByText('report.txt')).not.toBeInTheDocument();
@@ -627,14 +627,14 @@ describe('Experiment viewer', { timeout: 30000 }, () => {
     const user = userEvent.setup();
     servePages([[pageJob(10), makeJob()], [pageJob(11)]]);
     renderViewer();
-    const openedReduction = await screen.findByRole('button', { name: /LOQ7.nxs/, current: true }, { timeout: 5000 });
+    const openedReduction = await findExpandedReduction(/LOQ7.nxs/);
     await waitFor(() => expect(screen.getByTestId('plot-data')).toHaveTextContent(selectedFilename));
     expect(fiaApi.get).not.toHaveBeenCalledWith('/job/7');
     expect(screen.getByRole('button', { name: 'Browse instruments' })).toBeVisible();
     expect(screen.getByRole('spinbutton', { name: 'Experiment number' })).toHaveValue(12345);
     expect(screen.getByRole('navigation', { name: 'Experiment viewer job pages' })).toBeVisible();
     expect(screen.getAllByRole('button', { name: /LOQ7.nxs/ })).toHaveLength(1);
-    expect(openedReduction).toHaveAttribute('aria-expanded', 'true');
+    expect(openedReduction).toHaveAttribute('aria-current', 'true');
     expect(screen.getAllByRole('button', { name: /LOQ\d+\.nxs/ })).toEqual([
       openedReduction,
       screen.getByRole('button', { name: /LOQ10.nxs/ }),
