@@ -1,12 +1,10 @@
-import {
-  CheckBox,
-  Download,
-  FilterList,
-  IndeterminateCheckBox,
-  CheckBoxOutlineBlank,
-  Close,
-  Replay,
-} from '@mui/icons-material';
+import CheckBox from '@mui/icons-material/CheckBox';
+import CheckBoxOutlineBlank from '@mui/icons-material/CheckBoxOutlineBlank';
+import Close from '@mui/icons-material/Close';
+import Download from '@mui/icons-material/Download';
+import FilterList from '@mui/icons-material/FilterList';
+import IndeterminateCheckBox from '@mui/icons-material/IndeterminateCheckBox';
+import Replay from '@mui/icons-material/Replay';
 import {
   Badge,
   Box,
@@ -179,10 +177,18 @@ const JobTable: React.FC<{
 
   const offset = currentPage * rowsPerPage;
 
-  const query = `limit=${rowsPerPage}&offset=${offset}&order_by=${orderBy}&order_direction=${orderDirection}&include_run=true&filters=${JSON.stringify(filters)}&as_user=${asUser}`;
-  const countQuery = `filters=${JSON.stringify(filters)}`;
+  const countQuery = `filters=${JSON.stringify(filters)}&as_user=${asUser}`;
+  const query = `limit=${rowsPerPage}&offset=${offset}&order_by=${orderBy}&order_direction=${orderDirection}&include_run=true&${countQuery}`;
   const queryPath = selectedInstrument === 'ALL' ? '/jobs' : `/instrument/${selectedInstrument}/jobs`;
   const countQueryPath = selectedInstrument === 'ALL' ? '/jobs/count' : `/instrument/${selectedInstrument}/jobs/count`;
+
+  useLayoutEffect(() => {
+    // Start each new results view at the top.
+    if (tableScrollRef.current) {
+      tableScrollRef.current.scrollTop = 0;
+    }
+  }, [queryPath, query]);
+
   const fetchJobs = useFetchJobs(queryPath, query, setJobs);
   const fetchTotalCount = useFetchTotalCount(countQueryPath, countQuery, setTotalRows);
   const [isBulkResubmitting, setIsBulkResubmitting] = useState(false);

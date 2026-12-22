@@ -55,7 +55,7 @@ describe('editor notifications', () => {
     vi.resetAllMocks();
     vi.useFakeTimers();
     vi.mocked(fiaApi.get).mockImplementation(async (url) => {
-      if (url === '/jobs/runners') return { data: { runner: '6.9' } };
+      if (url === '/jobs/runners') return { data: { 'sha256:runner': '6.9' } };
       if (url === '/job/42') {
         return { data: { script: { value: 'reduce()' }, run: { instrument_name: 'LOQ', filename } } };
       }
@@ -80,7 +80,7 @@ describe('editor notifications', () => {
 
       expect(fiaApi.post).toHaveBeenCalledWith('/job/rerun', {
         job_id: '42',
-        runner_image: 'ghcr.io/fiaisis/mantid@runner',
+        runner_image: 'ghcr.io/fiaisis/mantid@sha256:runner',
         script: 'reduce()',
       });
       const alert = screen.getByRole('alert');
@@ -130,7 +130,7 @@ describe('editor notifications', () => {
 
   test('links to the new reduction using the route instrument when run metadata is missing', async () => {
     vi.mocked(fiaApi.get).mockImplementation(async (url) =>
-      url === '/jobs/runners' ? { data: { runner: '6.9' } } : { data: { script: { value: 'reduce()' } } }
+      url === '/jobs/runners' ? { data: { 'sha256:runner': '6.9' } } : { data: { script: { value: 'reduce()' } } }
     );
     await renderEditor();
     await rerun();

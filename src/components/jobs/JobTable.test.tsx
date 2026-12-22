@@ -54,6 +54,7 @@ vi.mock('./Row', () => ({
     error,
     onRetry,
     onClose,
+    refreshJobs,
   }: {
     open: boolean;
     jobId: number | null;
@@ -62,6 +63,7 @@ vi.mock('./Row', () => ({
     error: string | null;
     onRetry: () => void;
     onClose: () => void;
+    refreshJobs: () => void;
   }) =>
     open ? (
       <div role="dialog" aria-label="Reduction details">
@@ -73,6 +75,9 @@ vi.mock('./Row', () => ({
         )}
         <button type="button" onClick={onClose}>
           Close details
+        </button>
+        <button type="button" onClick={refreshJobs}>
+          Refresh jobs
         </button>
       </div>
     ) : null,
@@ -188,6 +193,40 @@ describe('JobTable', () => {
     vi.restoreAllMocks();
   });
 
+  test.each([
+    ['ALL', '/jobs'],
+    ['LOQ', '/instrument/LOQ/jobs'],
+  ])('matches the %s count to the selected visibility', async (selectedInstrument, jobsPath) => {
+    vi.mocked(fiaApi.get).mockImplementation(async (url) => {
+      const request = new URL(String(url), 'http://localhost');
+      const asUser = request.searchParams.get('as_user') === 'true';
+      if (request.pathname === `${jobsPath}/count`) {
+        return { data: { count: asUser ? 0 : 35 } };
+      }
+      if (request.pathname === jobsPath) {
+        return { data: asUser ? [] : jobs };
+      }
+      return { data: {} };
+    });
+
+    const { rerender } = renderTable({ selectedInstrument });
+    await screen.findByText('Showing 1-25 of 35 reductions');
+
+    rerender(<JobTable {...defaultProps} selectedInstrument={selectedInstrument} asUser />);
+
+    await screen.findByText('No reductions found');
+    expect(screen.getByText('Showing 0-0 of 0 reductions')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Reduction history pages' })).getByRole('button', {
+        name: 'Go to next page',
+      })
+    ).toBeDisabled();
+
+    rerender(<JobTable {...defaultProps} selectedInstrument={selectedInstrument} />);
+    await screen.findByText('First reduction');
+    expect(screen.getByText('Showing 1-25 of 35 reductions')).toBeInTheDocument();
+  });
+
   test('loads instrument jobs and wires the table controls', async () => {
     const user = userEvent.setup();
     const handleSort = vi.fn();
@@ -218,7 +257,7 @@ describe('JobTable', () => {
     await waitForLoadedJobs();
     expect(screen.getByText('Second reduction')).toBeInTheDocument();
     expect(fiaApi.get).toHaveBeenCalledWith(expect.stringContaining('/instrument/LOQ/jobs?limit=25&offset=0'));
-    expect(fiaApi.get).toHaveBeenCalledWith('/instrument/LOQ/jobs/count?filters={}');
+    expect(fiaApi.get).toHaveBeenCalledWith('/instrument/LOQ/jobs/count?filters={}&as_user=false');
     expect(fiaApi.get).toHaveBeenCalledWith('/jobs/runners');
     expect(screen.getByText('Showing 1-25 of 35 reductions')).toBeInTheDocument();
     expect(screen.getByTestId('reduction-history-pagination-footer')).toContainElement(
@@ -409,6 +448,59 @@ describe('JobTable', () => {
 
     expect(handleRowsPerPageChange).toHaveBeenCalledWith(50, 0);
     expect(handlePageChange).toHaveBeenCalledWith(1);
+  });
+
+  test.each<[string, Partial<React.ComponentProps<typeof JobTable>>]>([
+    ['page', { currentPage: 1 }],
+    ['rows per page', { rowsPerPage: 50 }],
+    ['sort column', { orderBy: 'run_start' }],
+    ['sort direction', { orderDirection: 'asc' }],
+    ['filters', { filters: { title: 'First' } }],
+    ['instrument', { selectedInstrument: 'ALL' }],
+    ['user view', { asUser: true }],
+  ])('resets vertical scroll when the %s changes', async (_label, changes) => {
+    const view = renderTable();
+    await waitForLoadedJobs();
+    const tableScroll = screen.getByTestId('reduction-history-table-scroll');
+    const tableContainer = screen.getByTestId('reduction-history-table-container');
+    tableScroll.scrollTop = 300;
+    tableContainer.scrollLeft = 100;
+
+    view.rerender(<JobTable {...defaultProps} {...changes} />);
+    await waitForLoadedJobs();
+
+    expect(tableScroll.scrollTop).toBe(0);
+    expect(tableContainer.scrollLeft).toBe(100);
+  });
+
+  test('preserves scroll for equivalent filters, selection, details and refreshed rows', async () => {
+    const user = userEvent.setup();
+    const view = renderTable({ filters: { title: 'First' } });
+    await waitForLoadedJobs();
+    const tableScroll = screen.getByTestId('reduction-history-table-scroll');
+    tableScroll.scrollTop = 300;
+
+    view.rerender(<JobTable {...defaultProps} filters={{ title: 'First' }} />);
+    expect(tableScroll.scrollTop).toBe(300);
+
+    await user.click(screen.getByRole('button', { name: 'Select row 101' }));
+    expect(screen.getByRole('button', { name: 'Deselect row 101' })).toBeInTheDocument();
+    expect(tableScroll.scrollTop).toBe(300);
+
+    view.rerender(<JobTable {...defaultProps} filters={{ title: 'First' }} selectedReductionId={101} />);
+    expect(await screen.findByText('Detail job 101')).toBeInTheDocument();
+    expect(tableScroll.scrollTop).toBe(300);
+
+    vi.mocked(fiaApi.get).mockResolvedValueOnce({
+      data: jobs.map((job) => ({ ...job, run: { ...job.run, title: `Refreshed ${job.id}` } })),
+    });
+    await user.click(screen.getByRole('button', { name: 'Refresh jobs' }));
+    expect(await screen.findByText('Refreshed 101')).toBeInTheDocument();
+    expect(tableScroll.scrollTop).toBe(300);
+
+    view.rerender(<JobTable {...defaultProps} filters={{ title: 'First' }} />);
+    expect(screen.queryByRole('dialog', { name: 'Reduction details' })).not.toBeInTheDocument();
+    expect(tableScroll.scrollTop).toBe(300);
   });
 
   test('shows active filters in the toolbar and supports removing one or clearing all', async () => {

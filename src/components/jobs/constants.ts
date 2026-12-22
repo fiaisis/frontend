@@ -10,7 +10,7 @@ export const JOB_TABLE_HEADER_HEIGHT = 42;
 export const JOB_TABLE_ROW_HEIGHT = 44;
 export const JOB_TABLE_SCROLLBAR_WIDTH = 12;
 
-interface JobTableChromeColors {
+export interface JobTableChromeColors {
   surface: string;
   header: string;
   border: string;
