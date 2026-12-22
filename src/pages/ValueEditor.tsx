@@ -1,10 +1,10 @@
 import Editor from '@monaco-editor/react';
 import Replay from '@mui/icons-material/Replay';
 import {
-  Alert,
   Box,
   Button,
   CircularProgress,
+  Link,
   MenuItem,
   Select,
   SelectChangeEvent,
@@ -15,9 +15,10 @@ import {
   useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import React, { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link as RouterLink, useParams } from 'react-router-dom';
 
+import SnackbarAlert from '../components/feedback/SnackbarAlert';
 import { getJobTableChromeColors, JOB_TABLE_TOOLBAR_CONTROL_HEIGHT } from '../components/jobs/constants';
 import NavArrows from '../components/navigation/NavArrows';
 import PageHeader from '../components/navigation/PageHeader';
@@ -25,6 +26,7 @@ import { getPageHeaderControlSx } from '../components/navigation/pageHeaderStyle
 import ScriptDiagnosticsStatus from '../components/script/ScriptDiagnosticsStatus';
 import { fiaApi } from '../lib/api';
 import { isValidInstrument } from '../lib/instrumentData';
+import { getRunReductionHistoryUrl } from '../lib/reductionHistoryUrl';
 import { Job, MantidVersionMap } from '../lib/types';
 import { useAvailablePluginHeight } from '../lib/useAvailablePluginHeight';
 import { useScriptEditor } from '../lib/useScriptEditor';
@@ -85,7 +87,7 @@ type RunnerOption = {
 
 type ValueEditorJob = {
   runner_image?: string | null;
-  run?: Pick<Job['run'], 'instrument_name'> | null;
+  run?: Pick<Job['run'], 'instrument_name' | 'filename'> | null;
   script?: Job['script'] | null;
 };
 
@@ -99,7 +101,7 @@ const ValueEditorForJob: React.FC<{ urlInstrumentName: string; jobId: string }> 
   const [job, setJob] = useState<ValueEditorJob | null>(null);
   const [scriptValue, setScriptValue] = useState('');
   const [loading, setLoading] = useState(true);
-  const rerunSuccessful = useRef<boolean | null>(null);
+  const [rerunJobId, setRerunJobId] = useState<number | null>(null);
   const [snackbarOpen, setSnackbarOpen] = useState(false);
 
   const isImat = urlInstrumentName.toUpperCase() === 'IMAT';
@@ -192,12 +194,13 @@ const ValueEditorForJob: React.FC<{ urlInstrumentName: string; jobId: string }> 
     if (!canRerun) return;
 
     setLoading(true);
+    setSnackbarOpen(false);
     fiaApi
-      .post('/job/rerun', { job_id: jobId, runner_image: runnerImage, script: scriptValue })
-      .then(() => (rerunSuccessful.current = true))
+      .post<number>('/job/rerun', { job_id: jobId, runner_image: runnerImage, script: scriptValue })
+      .then(({ data }) => setRerunJobId(data))
       .catch((err) => {
         console.error('Failed to rerun job:', err);
-        rerunSuccessful.current = false;
+        setRerunJobId(null);
       })
       .finally(() => {
         setTimeout(() => {
@@ -295,7 +298,7 @@ const ValueEditorForJob: React.FC<{ urlInstrumentName: string; jobId: string }> 
               >
                 <Snackbar
                   open={snackbarOpen}
-                  autoHideDuration={5000}
+                  autoHideDuration={rerunJobId !== null ? null : 5000}
                   onClose={(event, reason) => {
                     if (reason !== 'clickaway') {
                       setSnackbarOpen(false);
@@ -304,26 +307,31 @@ const ValueEditorForJob: React.FC<{ urlInstrumentName: string; jobId: string }> 
                   disableWindowBlurListener={false}
                   anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
                 >
-                  <Alert
-                    sx={{
-                      padding: '10px 14px',
-                      fontSize: '1rem',
-                      width: '100%',
-                      maxWidth: '600px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      border: '1px solid',
-                      borderRadius: 0,
-                      boxShadow: 'none',
-                      fontWeight: 'bold',
-                    }}
-                    severity={rerunSuccessful.current ? 'success' : 'error'}
+                  <SnackbarAlert
+                    severity={rerunJobId !== null ? 'success' : 'error'}
+                    onClose={() => setSnackbarOpen(false)}
                   >
-                    {rerunSuccessful.current
-                      ? `Rerun started successfully for reduction ${jobId}`
-                      : `Rerun could not be started for ${jobId} — please try again later or contact staff`}
-                  </Alert>
+                    {rerunJobId !== null ? (
+                      <>
+                        Rerun started successfully for reduction {rerunJobId}.
+                        <Box sx={{ mt: 0.5 }}>
+                          <Link
+                            component={RouterLink}
+                            to={getRunReductionHistoryUrl(
+                              { instrument_name: instrumentName, filename: job?.run?.filename ?? '' },
+                              rerunJobId
+                            )}
+                            color="inherit"
+                            underline="always"
+                          >
+                            View reduction
+                          </Link>
+                        </Box>
+                      </>
+                    ) : (
+                      `Rerun could not be started for ${jobId} — please try again later or contact staff`
+                    )}
+                  </SnackbarAlert>
                 </Snackbar>
                 <Typography id="runner-version-label" variant="body2" sx={{ whiteSpace: 'nowrap', fontWeight: 500 }}>
                   Runner version

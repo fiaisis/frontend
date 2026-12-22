@@ -509,6 +509,7 @@ describe('Reduction history page', () => {
       req.reply({ body: { content_hash: req.body.content_hash, parses: true, diagnostics: [], truncated: false } });
     });
     cy.intercept('POST', /\/api\/job\/rerun$/, { body: 303 }).as('rerunImatJob');
+    cy.intercept('GET', /\/api\/job\/303$/, { body: { ...job, id: 303 } }).as('newReduction');
 
     cy.visitFia('/fia/reduction-history/IMAT');
     cy.get('tr[aria-label="View reduction 302 details"]').click();
@@ -525,6 +526,18 @@ describe('Reduction history page', () => {
       runner_image: 'ghcr.io/fiaisis/mantidimaging@sha256:abc123',
       script: job.script.value,
     });
+
+    cy.contains('[role="alert"]', 'Rerun started successfully for reduction 303.')
+      .contains('a', 'View reduction')
+      .click();
+    cy.location('pathname').should('eq', '/fia/reduction-history/IMAT');
+    cy.location('search').should((search) => {
+      const params = new URLSearchParams(search);
+      expect(params.get('filters')).to.equal(JSON.stringify({ filename: job.run.filename }));
+      expect(params.get('reductionId')).to.equal('303');
+    });
+    cy.wait('@newReduction');
+    cy.get('[data-testid="reduction-details-modal"]').contains('h2', 'Reduction 303').should('be.visible');
   });
 
   it('opens a generic IMAT stack viewer and loads stacks only after selection', () => {
