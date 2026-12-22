@@ -8,22 +8,25 @@ import {
   RadioGroup,
   ScaleSelector,
   ScaleType,
+  Selector,
   Separator,
   ToggleBtn,
   Toolbar,
   useSafeDomain,
 } from '@h5web/lib';
-import { Box, Paper, Typography } from '@mui/material';
+import { Alert, Box, Paper, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import ndarray from 'ndarray';
 import React, { useLayoutEffect, useMemo, useReducer, useState } from 'react';
 import { MdAutoGraph, MdGridOn } from 'react-icons/md';
 
+import BankPlot from './BankPlot';
 import { getViewerPlotSx } from './styles';
 import ErrorsIcon from '../../h5web/packages/app/src/vis-packs/core/line/ErrorsIcon';
+import { AXIS_LABELS } from '../../lib/types';
 import { getJobTableChromeColors } from '../jobs/constants';
 
-import type { LinePlotData } from '../../lib/types';
+import type { LinePlotData, PlotAxis } from '../../lib/types';
 import type { AxisScaleType, CustomDomain, Domain } from '@h5web/lib';
 
 const DEFAULT_DOMAIN: Domain = [0.1, 1];
@@ -42,6 +45,10 @@ const INTERPOLATION_LABELS: Record<Interpolation, string> = {
 
 interface PlotViewerProps {
   linePlotData: LinePlotData[];
+  bankAxis?: PlotAxis;
+  onAxisChange?: (axis: PlotAxis) => void;
+  missingBanks?: string[];
+  mixed?: boolean;
   showErrors: boolean;
   onShowErrorsChange: (showErrors: boolean) => void;
   emptyTitle?: string;
@@ -50,6 +57,10 @@ interface PlotViewerProps {
 
 const PlotViewer: React.FC<PlotViewerProps> = ({
   linePlotData,
+  bankAxis,
+  onAxisChange,
+  missingBanks = [],
+  mixed,
   showErrors,
   onShowErrorsChange,
   emptyTitle = 'Select a file to view 1D data',
@@ -76,7 +87,7 @@ const PlotViewer: React.FC<PlotViewerProps> = ({
 
   // Sort data by domain size (largest first) to ensure the file with the biggest domain is primary
   // This prevents crashes when auxiliary data has a larger domain than primary
-  const sortedData = hasData ? [...linePlotData].sort((a, b) => b.data.length - a.data.length) : [];
+  const sortedData = hasData && !bankAxis ? [...linePlotData].sort((a, b) => b.data.length - a.data.length) : [];
 
   // Render line plots - largest domain as primary, rest as auxiliaries
   const primaryData = sortedData[0];
@@ -117,19 +128,15 @@ const PlotViewer: React.FC<PlotViewerProps> = ({
       })
     : [];
 
-  // Calculate combined Y domain across all data to ensure proper graph sizing
-  // Start with primary data domain
-  let combinedDomain = primaryData ? getDomain(primaryArray, yScaleType, primaryErrorsArray) : DEFAULT_DOMAIN;
-
-  // Extend domain to include all auxiliaries
-  for (const aux of auxiliaries) {
-    const auxDomain = getDomain(aux.array, yScaleType, aux.errors);
-    if (auxDomain && combinedDomain) {
-      combinedDomain = [Math.min(combinedDomain[0], auxDomain[0]), Math.max(combinedDomain[1], auxDomain[1])];
+  const autoDomain = useMemo(() => {
+    let combined: Domain | undefined;
+    for (const { data, errors } of linePlotData) {
+      const domain = getDomain(ndarray(data), yScaleType, showErrors && errors ? ndarray(errors) : undefined);
+      if (!domain) continue;
+      combined = combined ? [Math.min(combined[0], domain[0]), Math.max(combined[1], domain[1])] : domain;
     }
-  }
-
-  const autoDomain = combinedDomain || DEFAULT_DOMAIN;
+    return combined ?? DEFAULT_DOMAIN;
+  }, [linePlotData, showErrors, yScaleType]);
   const effectiveYDomain = useMemo<Domain>(
     () => [customYDomain[0] ?? autoDomain[0], customYDomain[1] ?? autoDomain[1]],
     [autoDomain, customYDomain]
@@ -150,14 +157,34 @@ const PlotViewer: React.FC<PlotViewerProps> = ({
     >
       <Paper
         elevation={0}
-        sx={{ borderRadius: 0, flexShrink: 0, backgroundColor: viewerChrome.header, color: viewerChrome.text }}
+        sx={{
+          display: 'flex',
+          position: 'relative',
+          zIndex: 11, // Keep the axis menu usable above the canvas and loading overlay.
+          borderRadius: 0,
+          flexShrink: 0,
+          backgroundColor: viewerChrome.header,
+          color: viewerChrome.text,
+        }}
       >
+        {bankAxis && onAxisChange && (
+          <Box sx={{ display: 'flex', pl: 1, whiteSpace: 'nowrap', fontSize: '0.875rem' }}>
+            <Selector<PlotAxis>
+              label="X-axis"
+              value={bankAxis}
+              options={['dSpacing', 'TOF', 'index']}
+              disabled={mixed}
+              renderOption={(axis) => AXIS_LABELS[axis]}
+              onChange={onAxisChange}
+            />
+          </Box>
+        )}
         <Box
           component="fieldset"
           disabled={!hasData}
           {...(!hasData ? { inert: '' } : {})}
           aria-label="1D plot controls"
-          sx={{ display: 'flex', border: 0, p: 0, m: 0, minWidth: 0 }}
+          sx={{ display: 'flex', flex: 1, border: 0, p: 0, m: 0, minWidth: 0 }}
           className="toolbar"
         >
           <Toolbar>
@@ -221,8 +248,26 @@ const PlotViewer: React.FC<PlotViewerProps> = ({
           </Toolbar>
         </Box>
       </Paper>
+      {mixed && <Alert severity="info">Using Index because the selection includes ordinary datasets.</Alert>}
+      {bankAxis && missingBanks.length > 0 && (
+        <Alert severity="warning" sx={{ maxHeight: '25%', overflowY: 'auto', flexShrink: 0 }}>
+          {AXIS_LABELS[bankAxis]} unavailable for {missingBanks.join(', ')}. Try a different X-axis.
+        </Alert>
+      )}
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
-        {primaryData ? (
+        {bankAxis && hasData ? (
+          <BankPlot
+            lines={linePlotData}
+            axis={bankAxis}
+            yDomain={safeYDomain}
+            xScale={xScaleType}
+            yScale={yScaleType}
+            curveType={curveType}
+            interpolation={interpolation}
+            showGrid={lineShowGrid}
+            showErrors={showErrors}
+          />
+        ) : primaryData ? (
           <LineVis
             dataArray={primaryArray}
             domain={safeYDomain}
@@ -239,10 +284,18 @@ const PlotViewer: React.FC<PlotViewerProps> = ({
           <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3 }}>
             <Box sx={{ textAlign: 'center' }}>
               <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 1 }}>
-                {emptyTitle}
+                {bankAxis
+                  ? missingBanks.length
+                    ? 'No banks available on this axis'
+                    : 'Select a bank to plot'
+                  : emptyTitle}
               </Typography>
               <Typography variant="body2" sx={{ color: alpha(viewerChrome.text, 0.75) }}>
-                {emptyMessage}
+                {bankAxis
+                  ? missingBanks.length
+                    ? 'Choose another X-axis above.'
+                    : 'Choose one or more banks in the file tree.'
+                  : emptyMessage}
               </Typography>
             </Box>
           </Box>

@@ -238,15 +238,28 @@ async function processBatches<T, R>(items: T[], batchSize: number, processor: (i
   return results;
 }
 
+/** Read a focused Mantid XYE file alongside the NeXus output. */
+export async function fetchGemBankText(experimentNumber: number, filename: string): Promise<string> {
+  const response = await h5Api.get<string>(`/text/instrument/GEM/experiment_number/${experimentNumber}`, {
+    params: { filename },
+    responseType: 'text',
+  });
+  return response.data;
+}
+
 /**
  * Discover the structure of an HDF5 file
  * @param filename - Original filename
  * @param fullPath - Full path to the HDF5 file
+ * @param paths - Limit discovery to specific paths, e.g. the signals of a Mantid workspace group
  */
-export async function discoverFileStructure(filename: string, fullPath: string): Promise<FileStructure> {
+export async function discoverFileStructure(
+  filename: string,
+  fullPath: string,
+  paths?: string[]
+): Promise<FileStructure> {
   try {
-    // Get all searchable paths
-    const allPaths = await fetchSearchablePaths(fullPath);
+    const allPaths = paths ?? (await fetchSearchablePaths(fullPath));
 
     // Collect all numeric datasets
     const datasets: DiscoveredDataset[] = [];

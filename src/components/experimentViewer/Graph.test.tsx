@@ -19,6 +19,10 @@ type MockLineVisProps = {
 
 const mockLineVis = vi.fn();
 
+vi.mock('./BankPlot', () => ({
+  default: ({ yDomain }: { yDomain: number[] }) => <output>{yDomain.join(' to ')}</output>,
+}));
+
 vi.mock('@h5web/lib', () => {
   const mockBuildDomain = (
     array: { data: ArrayLike<number> },
@@ -128,6 +132,19 @@ vi.mock('@h5web/lib', () => {
       </button>
     ),
     ScaleType,
+    Selector: ({
+      disabled,
+      renderOption,
+      onChange,
+    }: {
+      disabled: boolean;
+      renderOption: (option: string) => string;
+      onChange: (option: string) => void;
+    }) => (
+      <button disabled={disabled} onClick={() => onChange('TOF')}>
+        {renderOption('TOF')}
+      </button>
+    ),
     Separator: () => <span data-testid="separator" />,
     ToggleBtn: ({ label, value, onToggle }: { label: string; value?: boolean; onToggle: () => void }) => (
       <button type="button" aria-pressed={value} onClick={onToggle}>
@@ -224,6 +241,25 @@ test('renders the extended 1D toolbar and labels the x axis as Index', () => {
       scaleType: 'linear',
     })
   );
+});
+
+test('keeps the axis control usable when all banks fail and sizes the plot to include all uncertainties', () => {
+  const container = renderPlotViewer();
+  const onAxisChange = vi.fn();
+  const props = { showErrors: true, onShowErrorsChange: vi.fn(), onAxisChange };
+  act(() =>
+    mountedRoot!.render(
+      <PlotViewer {...props} linePlotData={[]} bankAxis="dSpacing" missingBanks={['GEM1.nxs · Bank 3']} />
+    )
+  );
+  expect(container.textContent).toContain('No banks available on this axis');
+  expect(container.textContent).toContain('GEM1.nxs · Bank 3');
+  clickButton(container, 'Time of flight (µs)');
+  expect(onAxisChange).toHaveBeenCalledWith('TOF');
+  act(() => mountedRoot!.render(<PlotViewer {...props} linePlotData={linePlotData} bankAxis="index" mixed />));
+  expect(getButton(container, 'Time of flight (µs)')).toBeDisabled();
+  expect(container.textContent).toContain('Using Index');
+  expect(container.textContent).toContain('0.9 to 4.3');
 });
 
 test('keeps controls visible and disabled without a selected file, then enables them when data arrives', () => {

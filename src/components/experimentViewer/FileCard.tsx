@@ -34,6 +34,7 @@ interface FileCardProps {
   onInputModeChange: (mode: 'text' | 'chips') => void;
   onFileToggle: (index: number) => void;
   onDatasetChange: (index: number, datasetPath: string) => void;
+  onGemChange: (index: number, gem: NonNullable<FileConfig['gem']>) => void;
   onSelectionChange: (index: number, selections: number[]) => void;
   onSelect2DFile?: (filename: string) => void;
 }
@@ -48,12 +49,14 @@ const FileCard: React.FC<FileCardProps> = ({
   onInputModeChange,
   onFileToggle,
   onDatasetChange,
+  onGemChange,
   onSelectionChange,
   onSelect2DFile,
 }): JSX.Element => {
   const theme = useTheme();
   const viewerChrome = getJobTableChromeColors(theme.palette.mode);
   const isSelected = activeViewerTab === '2d' ? selected2DFile === filename : file.enabled;
+  const gem = file.gem;
 
   return (
     <Card
@@ -100,127 +103,189 @@ const FileCard: React.FC<FileCardProps> = ({
         {/* File controls - only show in 1D mode if enabled */}
         {activeViewerTab === '1d' && file.enabled && (
           <Box sx={{ mt: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            {/* Dataset selector - dropdown for discovered datasets */}
-            <Box>
-              {file.isDiscovered && file.discoveredDatasets && file.discoveredDatasets.length > 0 ? (
-                // Show dropdown for discovered datasets
-                <FormControl fullWidth size="small">
-                  <InputLabel id={`dataset-select-label-${fileIndex}`}>
-                    Dataset ({file.discoveredDatasets.length} found)
-                  </InputLabel>
-                  <Select
-                    labelId={`dataset-select-label-${fileIndex}`}
-                    value={file.path || ''}
-                    label={`Dataset (${file.discoveredDatasets.length} found)`}
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        onDatasetChange(fileIndex, e.target.value);
+            {gem && (
+              <ToggleButtonGroup
+                size="small"
+                exclusive
+                fullWidth
+                aria-label={`Data selection for ${filename}`}
+                value={gem.mode}
+                onChange={(_, mode) => mode && onGemChange(fileIndex, { ...gem, mode })}
+                sx={{ '& .MuiToggleButton-root': { borderRadius: 0, textTransform: 'none', py: 0.25 } }}
+              >
+                <ToggleButton value="banks">Banks</ToggleButton>
+                <ToggleButton value="dataset">Dataset</ToggleButton>
+              </ToggleButtonGroup>
+            )}
+            {gem?.mode === 'banks' ? (
+              <Box
+                role="group"
+                aria-label={`Detector banks for ${filename}`}
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(74px, 1fr))',
+                  '& .MuiFormControlLabel-root': { m: 0 },
+                  '& .MuiCheckbox-root': { p: 0.5 },
+                  '& .MuiTypography-root': { fontSize: '0.8rem' },
+                }}
+              >
+                <FormControlLabel
+                  sx={{ gridColumn: '1 / -1' }}
+                  label="All banks"
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={gem.selected.length === gem.banks.length}
+                      indeterminate={gem.selected.length > 0 && gem.selected.length < gem.banks.length}
+                      onChange={(_, checked) =>
+                        onGemChange(fileIndex, {
+                          ...gem,
+                          selected: checked ? gem.banks.map((bank) => bank.number) : [],
+                        })
                       }
-                    }}
-                    displayEmpty
-                    sx={{
-                      fontSize: '0.875rem',
-                    }}
-                    MenuProps={{
-                      slotProps: {
-                        paper: {
-                          sx: {
-                            ...getViewerControlsSx(theme),
-                            borderRadius: 0,
-                            border: `1px solid ${viewerChrome.border}`,
-                            backgroundColor: viewerChrome.surface,
-                            boxShadow: 'none',
+                    />
+                  }
+                />
+                {gem.banks.map(({ number }) => (
+                  <FormControlLabel
+                    key={number}
+                    label={`Bank ${number}`}
+                    control={
+                      <Checkbox
+                        size="small"
+                        checked={gem.selected.includes(number)}
+                        onChange={(_, checked) =>
+                          onGemChange(fileIndex, {
+                            ...gem,
+                            selected: checked ? [...gem.selected, number] : gem.selected.filter((id) => id !== number),
+                          })
+                        }
+                      />
+                    }
+                  />
+                ))}
+              </Box>
+            ) : (
+              <Box>
+                {file.isDiscovered && file.discoveredDatasets && file.discoveredDatasets.length > 0 ? (
+                  // Show dropdown for discovered datasets
+                  <FormControl fullWidth size="small">
+                    <InputLabel id={`dataset-select-label-${fileIndex}`}>
+                      Dataset ({file.discoveredDatasets.length} found)
+                    </InputLabel>
+                    <Select
+                      labelId={`dataset-select-label-${fileIndex}`}
+                      value={file.path || ''}
+                      label={`Dataset (${file.discoveredDatasets.length} found)`}
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          onDatasetChange(fileIndex, e.target.value);
+                        }
+                      }}
+                      displayEmpty
+                      sx={{
+                        fontSize: '0.875rem',
+                      }}
+                      MenuProps={{
+                        slotProps: {
+                          paper: {
+                            sx: {
+                              ...getViewerControlsSx(theme),
+                              borderRadius: 0,
+                              border: `1px solid ${viewerChrome.border}`,
+                              backgroundColor: viewerChrome.surface,
+                              boxShadow: 'none',
+                            },
                           },
                         },
-                      },
-                    }}
-                  >
-                    {!file.path && (
-                      <MenuItem value="" disabled>
-                        <em>Select a dataset</em>
-                      </MenuItem>
-                    )}
-                    {file.discoveredDatasets.map((dataset) => (
-                      <MenuItem
-                        key={dataset.path}
-                        value={dataset.path}
-                        sx={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'flex-start',
-                          py: 1,
-                        }}
-                      >
-                        <Typography
-                          variant="body2"
-                          sx={{
-                            fontFamily: 'monospace',
-                            fontSize: '0.75rem',
-                            wordBreak: 'break-all',
-                            mb: 0.5,
-                          }}
-                        >
-                          {dataset.path}
-                        </Typography>
-                        <Box
+                      }}
+                    >
+                      {!file.path && (
+                        <MenuItem value="" disabled>
+                          <em>Select a dataset</em>
+                        </MenuItem>
+                      )}
+                      {file.discoveredDatasets.map((dataset) => (
+                        <MenuItem
+                          key={dataset.path}
+                          value={dataset.path}
                           sx={{
                             display: 'flex',
-                            gap: 0.5,
-                            flexWrap: 'wrap',
+                            flexDirection: 'column',
+                            alignItems: 'flex-start',
+                            py: 1,
                           }}
                         >
-                          {dataset.isPrimary && (
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              fontFamily: 'monospace',
+                              fontSize: '0.75rem',
+                              wordBreak: 'break-all',
+                              mb: 0.5,
+                            }}
+                          >
+                            {dataset.path}
+                          </Typography>
+                          <Box
+                            sx={{
+                              display: 'flex',
+                              gap: 0.5,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            {dataset.isPrimary && (
+                              <Chip
+                                label="Primary"
+                                size="small"
+                                color="success"
+                                sx={{ height: 18, fontSize: '0.65rem', fontWeight: 600 }}
+                              />
+                            )}
                             <Chip
-                              label="Primary"
+                              label={dataset.shape.join(' × ')}
                               size="small"
-                              color="success"
-                              sx={{ height: 18, fontSize: '0.65rem', fontWeight: 600 }}
-                            />
-                          )}
-                          <Chip
-                            label={dataset.shape.join(' × ')}
-                            size="small"
-                            sx={{ height: 18, fontSize: '0.65rem' }}
-                          />
-                          <Chip
-                            label={dataset.is2D ? '2D' : '1D'}
-                            size="small"
-                            color={dataset.is2D ? 'secondary' : 'primary'}
-                            sx={{ height: 18, fontSize: '0.65rem' }}
-                          />
-                          <Chip label={dataset.dtype.class} size="small" sx={{ height: 18, fontSize: '0.65rem' }} />
-                          {dataset.errorPath && (
-                            <Chip
-                              label="Supports error bars"
-                              size="small"
-                              color="info"
                               sx={{ height: 18, fontSize: '0.65rem' }}
                             />
-                          )}
-                        </Box>
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              ) : file.isDiscovered ? (
-                // Datasets discovered but none found
-                <Box sx={{ textAlign: 'center', py: 2 }}>
-                  <Typography variant="caption" sx={{ fontStyle: 'italic' }}>
-                    No numeric datasets found
-                  </Typography>
-                </Box>
-              ) : (
-                // Discovering datasets
-                <Box sx={{ textAlign: 'center', py: 2 }}>
-                  <Typography variant="caption" sx={{ fontStyle: 'italic' }}>
-                    Discovering datasets...
-                  </Typography>
-                </Box>
-              )}
-            </Box>
-
+                            <Chip
+                              label={dataset.is2D ? '2D' : '1D'}
+                              size="small"
+                              color={dataset.is2D ? 'secondary' : 'primary'}
+                              sx={{ height: 18, fontSize: '0.65rem' }}
+                            />
+                            <Chip label={dataset.dtype.class} size="small" sx={{ height: 18, fontSize: '0.65rem' }} />
+                            {dataset.errorPath && (
+                              <Chip
+                                label="Supports error bars"
+                                size="small"
+                                color="info"
+                                sx={{ height: 18, fontSize: '0.65rem' }}
+                              />
+                            )}
+                          </Box>
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                ) : file.isDiscovered ? (
+                  // Datasets discovered but none found
+                  <Box sx={{ textAlign: 'center', py: 2 }}>
+                    <Typography variant="caption" sx={{ fontStyle: 'italic' }}>
+                      No numeric datasets found
+                    </Typography>
+                  </Box>
+                ) : (
+                  // Discovering datasets
+                  <Box sx={{ textAlign: 'center', py: 2 }}>
+                    <Typography variant="caption" sx={{ fontStyle: 'italic' }}>
+                      Discovering datasets...
+                    </Typography>
+                  </Box>
+                )}
+              </Box>
+            )}
             {/* Selection input - only for 2D datasets being sliced to 1D */}
-            {file.path && file.selectedDatasetIs2D && (
+            {gem?.mode !== 'banks' && file.path && file.selectedDatasetIs2D && (
               <Box>
                 {/* Mode toggle */}
                 <Box
