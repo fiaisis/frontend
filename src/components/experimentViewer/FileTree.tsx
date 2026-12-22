@@ -38,6 +38,7 @@ interface FileTreeProps {
   onPageChange?: (page: number) => void;
   onFileToggle: (index: number) => void;
   onDatasetChange: (index: number, datasetPath: string) => void;
+  onGemChange: (index: number, gem: NonNullable<FileConfig['gem']>) => void;
   onSelectionChange: (index: number, selections: number[]) => void;
   autoSelectPrimary?: boolean;
   onAutoSelectPrimaryChange?: (enabled: boolean) => void;
@@ -63,6 +64,7 @@ const FileTree: React.FC<FileTreeProps> = ({
   onPageChange,
   onFileToggle,
   onDatasetChange,
+  onGemChange,
   onSelectionChange,
   autoSelectPrimary = false,
   onAutoSelectPrimaryChange,
@@ -241,6 +243,7 @@ const FileTree: React.FC<FileTreeProps> = ({
                   onInputModeChange={setInputMode}
                   onFileToggle={onFileToggle}
                   onDatasetChange={onDatasetChange}
+                  onGemChange={onGemChange}
                   onSelectionChange={onSelectionChange}
                   onSelect2DFile={onSelect2DFile}
                 />

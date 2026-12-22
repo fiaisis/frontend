@@ -64,6 +64,10 @@ that data interactively:
     `VITE_FIA_REST_API_URL` (proxied to `/api` in dev).
   - `plotting-service` (`../plotting-service`) — H5Web/NeXus data, IMAT image stacks, and live-data
     SSE streams, at `VITE_FIA_PLOTTING_API_URL` (proxied to `/plottingapi` in dev).
+    The GEM 1D viewer reads focused spectra from numbered Mantid workspaces. When a physical
+    axis differs from the stored NeXus unit, `src/lib/gemBanks.ts` reads the matching XYE file
+    through the plotting service's experiment-scoped `/text` endpoint. Check the filenames in
+    `../autoreduction-scripts/GEM/reduce.py` and Mantid's ISIS Powder output when changing this flow.
   - `fia-auth` (`../fia-auth`) — indirectly: authentication itself is owned by `scigateway`/`fia-auth`
     (`authUrl` in SciGateway's `settings.json`), and this plugin only reads the resulting
     `scigateway:token` from `localStorage` (see "Auth & API client conventions" below).

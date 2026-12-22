@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import ExperimentViewer from './ExperimentViewer';
 import { fiaApi } from '../lib/api';
+import { discoverGemBanks, loadGemBank } from '../lib/gemBanks';
 import { discoverFileStructure, fetchData1D, fetchFilePath } from '../lib/plottingServiceAPI';
 
 import type { DiscoveredDataset, FileStructure } from '../lib/plottingServiceAPI';
-import type { Job, LinePlotData } from '../lib/types';
+import type { Job, LinePlotData, PlotAxis } from '../lib/types';
 
 vi.mock('../lib/api', () => ({ fiaApi: { get: vi.fn() } }));
+vi.mock('../lib/gemBanks', () => ({ discoverGemBanks: vi.fn(), loadGemBank: vi.fn() }));
 vi.mock('../lib/plottingServiceAPI', () => ({
   discoverFileStructure: vi.fn(),
   fetchData1D: vi.fn(),
@@ -27,8 +29,28 @@ vi.mock('../components/jobs/InstrumentSelector', () => ({
   ),
 }));
 vi.mock('../components/experimentViewer/Graph', () => ({
-  default: ({ linePlotData }: { linePlotData: LinePlotData[] }) => (
-    <output data-testid="plot-data">{JSON.stringify(linePlotData)}</output>
+  default: ({
+    linePlotData,
+    bankAxis,
+    missingBanks,
+    mixed,
+    onAxisChange,
+  }: {
+    linePlotData: LinePlotData[];
+    bankAxis?: PlotAxis;
+    missingBanks: string[];
+    mixed: boolean;
+    onAxisChange: (axis: PlotAxis) => void;
+  }) => (
+    <>
+      <output data-testid="plot-data">{JSON.stringify(linePlotData)}</output>
+      {bankAxis && (
+        <button disabled={mixed} onClick={() => onAxisChange('TOF')}>
+          {bankAxis}
+        </button>
+      )}
+      {missingBanks.length > 0 && <div role="alert">{missingBanks.join(', ')}</div>}
+    </>
   ),
 }));
 vi.mock('../components/experimentViewer/Viewer2D', () => ({
@@ -144,6 +166,98 @@ describe('Experiment viewer', { timeout: 30000 }, () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  describe('GEM bank selection', () => {
+    const gemJob = (id: number): Job => ({
+      ...makeJob(id),
+      outputs: JSON.stringify([`GEM${id}.nxs`]),
+      run: { ...makeJob(id).run, instrument_name: 'GEM', filename: `GEM${id}.nxs` },
+    });
+    const path = '/experiment-viewer?instrument=GEM&experiment=12345';
+    const linked = path + '&jobId=7&file=GEM7.nxs';
+    const plotted = (): LinePlotData[] => JSON.parse(screen.getByTestId('plot-data').textContent!);
+    const checkbox = (name: string): HTMLElement => screen.getByLabelText(name);
+
+    beforeEach(() => {
+      servePages([[gemJob(7), gemJob(8)], [gemJob(9)]]);
+      vi.mocked(discoverGemBanks).mockResolvedValue(
+        [1, 2, 3, 4, 5, 6].map((number) => ({ number, path: '/bank' + number }))
+      );
+      vi.mocked(loadGemBank).mockImplementation(async (filename, _, __, bank, axis) => ({
+        filename,
+        bank: bank.number,
+        data: [bank.number],
+        x: [0.4],
+        axis,
+      }));
+    });
+
+    test('opens all banks, remembers a subset across MD view and lazily discovers other datasets', async () => {
+      const user = userEvent.setup();
+      renderViewer(linked);
+      await waitFor(() => expect(plotted()).toHaveLength(6));
+      expect(plotted().map((line) => line.axis)).toEqual(Array(6).fill('dSpacing'));
+      expect(discoverFileStructure).not.toHaveBeenCalled();
+      await user.click(checkbox('All banks'));
+      await user.click(checkbox('Bank 2'));
+      await user.click(checkbox('Bank 5'));
+      await waitFor(() => expect(plotted().map((line) => line.bank)).toEqual([2, 5]));
+      expect(loadGemBank).toHaveBeenCalledTimes(6);
+      await user.click(screen.getByRole('tab', { name: 'MD view' }));
+      expect(screen.queryByRole('checkbox', { name: 'Bank 2' })).toBeNull();
+      await user.click(screen.getByRole('tab', { name: '1D view' }));
+      expect(checkbox('Bank 2')).toBeChecked();
+      await user.click(screen.getByRole('button', { name: 'Dataset' }));
+      await screen.findByRole('combobox', { name: /Dataset/ });
+      expect(discoverFileStructure).toHaveBeenCalledTimes(1);
+      await user.click(screen.getByRole('button', { name: 'Banks' }));
+      await waitFor(() => expect(plotted().map((line) => line.bank)).toEqual([2, 5]));
+      await user.click(screen.getByRole('button', { name: 'Go to page 2' }));
+      await screen.findByRole('button', { name: /GEM9.nxs/ });
+      expect(plotted()).toEqual([]);
+    });
+
+    test('respects manual selection and uses ordinary datasets for unrecognised GEM layouts', async () => {
+      const user = userEvent.setup();
+      renderViewer(path);
+      await user.click(await screen.findByRole('button', { name: /GEM7.nxs/ }));
+      await user.click(checkbox('Auto-select primary datasets'));
+      await user.click(checkbox('GEM7.nxs'));
+      expect(await screen.findByRole('checkbox', { name: 'All banks' })).not.toBeChecked();
+      expect(loadGemBank).not.toHaveBeenCalled();
+      await user.click(checkbox('Bank 6'));
+      await waitFor(() => expect(plotted()).toHaveLength(1));
+      vi.mocked(discoverGemBanks).mockResolvedValueOnce([]);
+      await user.click(checkbox('Auto-select primary datasets'));
+      await user.click(screen.getByRole('button', { name: /GEM8.nxs/ }));
+      await user.click(checkbox('GEM8.nxs'));
+      expect(await screen.findByRole('button', { name: 'index' })).toBeDisabled();
+      await waitFor(() => expect(plotted()).toHaveLength(2));
+      expect(plotted()[0]).toMatchObject({ axis: 'index', bank: 6 });
+      await user.click(checkbox('GEM8.nxs'));
+      await waitFor(() => expect(plotted()[0]?.axis).toBe('dSpacing'));
+    });
+
+    test('compares two runs and ignores delayed responses from the previous axis', async () => {
+      const user = userEvent.setup();
+      const pending = deferred<LinePlotData>();
+      vi.mocked(loadGemBank).mockReturnValueOnce(pending.promise);
+      renderViewer(linked);
+      await user.click(await screen.findByRole('button', { name: 'dSpacing' }));
+      await waitFor(() => expect(plotted()).toHaveLength(6));
+      vi.mocked(loadGemBank).mockRejectedValueOnce(new Error('no bank'));
+      await user.click(screen.getByRole('button', { name: /GEM8.nxs/ }));
+      await user.click(checkbox('GEM8.nxs'));
+      expect(await screen.findByRole('alert')).toHaveTextContent('GEM8.nxs · Bank 1');
+      expect(plotted()).toHaveLength(11);
+      await act(async () => pending.resolve({ filename: 'stale', data: [1] }));
+      expect(plotted().every((line) => line.axis === 'TOF')).toBe(true);
+      expect(plotted().filter((line) => line.filename === 'GEM8.nxs')).toHaveLength(5);
+      await user.click(checkbox('GEM8.nxs'));
+      await user.click(checkbox('GEM8.nxs'));
+      await waitFor(() => expect(plotted()).toHaveLength(12));
+    });
   });
 
   test('leaves both tabs unselected until a search starts, including after selecting an instrument', async () => {
@@ -474,7 +588,7 @@ describe('Experiment viewer', { timeout: 30000 }, () => {
 
       await waitFor(() => expect(screen.getByTestId('plot-data')).toHaveTextContent(selectedFilename));
       expect(fiaApi.get).toHaveBeenCalledWith('/job/7');
-      expect(screen.getByRole('button', { name: /LOQ7.nxs/ })).toHaveAttribute('aria-expanded', 'true');
+      expect(await screen.findByRole('button', { name: /LOQ7.nxs/, expanded: true })).toBeVisible();
       expect(screen.getByRole('checkbox', { name: selectedFilename })).toBeChecked();
       expect(screen.getByRole('checkbox', { name: 'other.nxs' })).not.toBeChecked();
       expect(screen.getByRole('tab', { name: '1D view' })).toHaveAttribute('aria-selected', 'true');

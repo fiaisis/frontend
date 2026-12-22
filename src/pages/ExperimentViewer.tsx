@@ -7,6 +7,7 @@ import { Link as RouterLink, useHistory, useLocation } from 'react-router-dom';
 import FileTree from '../components/experimentViewer/FileTree';
 import PlotViewer from '../components/experimentViewer/Graph';
 import JobSearch from '../components/experimentViewer/JobSearch';
+import { usePlotData } from '../components/experimentViewer/usePlotData';
 import Viewer2D from '../components/experimentViewer/Viewer2D';
 import ViewerTabs from '../components/experimentViewer/ViewerTabs';
 import { getJobTableChromeColors, JOB_TABLE_TOOLBAR_CONTROL_HEIGHT } from '../components/jobs/constants';
@@ -16,19 +17,13 @@ import PageHeader from '../components/navigation/PageHeader';
 import { viewerColumnsSx, viewerContentSx, viewerSidebarSx } from '../components/viewer/layout';
 import { fiaApi } from '../lib/api';
 import { getExperimentViewerUrl } from '../lib/experimentViewerUrl';
+import { discoverGemBanks } from '../lib/gemBanks';
 import { parseJobOutputs } from '../lib/hooks';
 import { instruments, isValidInstrument } from '../lib/instrumentData';
 import { REDUCTION_SUPPORTED_INSTRUMENTS } from '../lib/instrumentSupport';
-import { discoverFileStructure, fetchData1D, fetchErrorData, fetchFilePath } from '../lib/plottingServiceAPI';
-import { DatasetInfo, FileConfig, Job, JobQueryFilters, LinePlotData, outputFilter } from '../lib/types';
+import { discoverFileStructure, fetchFilePath } from '../lib/plottingServiceAPI';
+import { FileConfig, Job, JobQueryFilters, outputFilter } from '../lib/types';
 import { useAvailablePluginHeight } from '../lib/useAvailablePluginHeight';
-
-import type { NumericType } from '@h5web/app';
-
-type PlottedFile = Pick<
-  FileConfig,
-  'filename' | 'fullPath' | 'path' | 'errorPath' | 'selectedDatasetIs2D' | 'selection'
->;
 
 const EXPERIMENT_VIEWER_PAGE_SIZE = 10;
 
@@ -103,12 +98,9 @@ const ExperimentViewer: React.FC = (): JSX.Element => {
   );
   const [dismissedSelectionKey, setDismissedSelectionKey] = useState<string>();
   const [initialPageJobs, setInitialPageJobs] = useState<{ key: string; jobs: Job[] }>();
-  const [linePlotData, setLinePlotData] = useState<LinePlotData[]>([]);
-  const plottedData = useRef(new Map<string, LinePlotData>());
   const [showErrors, setShowErrors] = useState(false);
   const [loadingJobs, setLoadingJobs] = useState(false);
   const [loadingOpenedJob, setLoadingOpenedJob] = useState(false);
-  const [loadingPlotData, setLoadingPlotData] = useState(false);
   const [loadingFileSelection, setLoadingFileSelection] = useState(false);
   const [initialSelection, setInitialSelection] = useState<{ jobId: number; filename: string }>();
   const filesRequestId = useRef(0);
@@ -124,12 +116,12 @@ const ExperimentViewer: React.FC = (): JSX.Element => {
   const [pagination, setPagination] = useState({ key: navigationKey, page: 0 });
   const currentPage = pagination.key === navigationKey ? pagination.page : 0;
   const [totalJobs, setTotalJobs] = useState(0);
+  const plot = usePlotData(files, `${navigationKey}:${currentPage}`, showErrors, setError);
 
   // A navigation reapplies its linked output; paging clears all file selections.
   useEffect(() => {
     filesRequestId.current += 1;
     filePaths.current.clear();
-    plottedData.current.clear();
     setDismissedSelectionKey(undefined);
     setOpenedJob(undefined);
     setOpenedFiles([]);
@@ -138,7 +130,6 @@ const ExperimentViewer: React.FC = (): JSX.Element => {
     setInitialPageJobs(undefined);
     setInitialSelection(undefined);
     setPagination({ key: navigationKey, page: 0 });
-    setLinePlotData([]);
     setSelected2DFile(null);
     setTotalJobs(0);
     setLoadingOpenedJob(false);
@@ -175,7 +166,15 @@ const ExperimentViewer: React.FC = (): JSX.Element => {
           if (filename === strictFilename) throw error;
           console.warn(`Failed to fetch path for ${filename}, using filename as fallback`, error);
         }
-        return { filename, fullPath, enabled: false, selection: [], selectionInputMode: 'text' };
+        return {
+          filename,
+          fullPath,
+          instrument: job.run.instrument_name,
+          experimentNumber: job.run.experiment_number,
+          enabled: false,
+          selection: [],
+          selectionInputMode: 'text',
+        };
       })
     );
   }, []);
@@ -189,17 +188,23 @@ const ExperimentViewer: React.FC = (): JSX.Element => {
       const isCurrent = (): boolean => navigationId === filesRequestId.current && pageId === pageRequestId.current;
       const setSourceFiles = isOpenedFile ? setOpenedFiles : setPageFiles;
       try {
-        const structure = await discoverFileStructure(file.filename, file.fullPath);
+        if (file.instrument?.toUpperCase() === 'GEM' && !file.gem) {
+          const banks = await discoverGemBanks(file.filename, file.fullPath);
+          if (!isCurrent()) return;
+          if (banks.length) {
+            const selected = selectPrimary ? banks.map((bank) => bank.number) : [];
+            setSourceFiles((previous) =>
+              previous.map((current) =>
+                isCurrent() && !current.gem && current.fullPath === file.fullPath && current.filename === file.filename
+                  ? { ...current, gem: { banks, selected, mode: 'banks' } }
+                  : current
+              )
+            );
+            return;
+          }
+        }
+        const { datasets: discoveredDatasets } = await discoverFileStructure(file.filename, file.fullPath);
         if (!isCurrent()) return;
-        const discoveredDatasets: DatasetInfo[] = structure.datasets.map((dataset) => ({
-          path: dataset.path,
-          shape: dataset.shape,
-          dtype: dataset.dtype as NumericType,
-          errorPath: dataset.errorPath,
-          is1D: dataset.is1D,
-          is2D: dataset.is2D,
-          isPrimary: dataset.isPrimary,
-        }));
         if (discoveredDatasets.length === 0) setError(`No numeric datasets found in ${file.filename}.`);
         setSourceFiles((previous) => {
           if (!isCurrent()) return previous;
@@ -451,8 +456,16 @@ const ExperimentViewer: React.FC = (): JSX.Element => {
     updateFile(index, (current) => ({ ...current, enabled: !current.enabled }));
 
     // If enabling and not yet discovered, discover datasets
-    if (willBeEnabled && !file.isDiscovered) {
+    if (willBeEnabled && !file.isDiscovered && !file.gem) {
       await discoverDatasets(file, autoSelectPrimary, openedFiles.includes(file));
+    }
+  };
+
+  const handleGemChange = (index: number, gem: NonNullable<FileConfig['gem']>): void => {
+    const file = files[index];
+    updateFile(index, (current) => ({ ...current, gem }));
+    if (gem.mode === 'dataset' && !file.isDiscovered) {
+      void discoverDatasets(file, autoSelectPrimary, openedFiles.includes(file));
     }
   };
 
@@ -474,89 +487,6 @@ const ExperimentViewer: React.FC = (): JSX.Element => {
   const handleSelectionChange = (index: number, selections: number[]): void => {
     updateFile(index, (file) => ({ ...file, selection: selections }));
   };
-
-  // Only changes to plotted files should reload the graph, not an unrelated jobs page.
-  const plotSelection = JSON.stringify(
-    files
-      .filter((file) => file.enabled && file.path)
-      .map((file) => ({
-        filename: file.filename,
-        fullPath: file.fullPath,
-        path: file.path,
-        errorPath: file.errorPath,
-        selectedDatasetIs2D: file.selectedDatasetIs2D,
-        selection: file.selection,
-      }))
-  );
-
-  useEffect(() => {
-    let isCurrent = true;
-    const navigationId = filesRequestId.current;
-    const enabledFiles: PlottedFile[] = JSON.parse(plotSelection);
-    const previousData = plottedData.current;
-    const requests = enabledFiles.flatMap((file) => {
-      const slices = file.selectedDatasetIs2D ? (file.selection?.length ? file.selection : [0]) : [undefined];
-      return slices.map((slice) => ({
-        file,
-        slice,
-        key: JSON.stringify([file.filename, file.fullPath, file.path, file.errorPath, slice, showErrors]),
-      }));
-    });
-
-    if (requests.length === 0) {
-      plottedData.current.clear();
-      setLinePlotData([]);
-      setLoadingPlotData(false);
-      return;
-    }
-
-    const fetchAllData = async (): Promise<void> => {
-      setLoadingPlotData(requests.some(({ key }) => !previousData.has(key)));
-      setError(null);
-      try {
-        const results = await Promise.all(
-          requests.map(async ({ file, slice, key }) => {
-            const cached = previousData.get(key);
-            if (cached) return { key, line: cached };
-            const filepath = file.fullPath || file.filename;
-            const data = await fetchData1D(filepath, file.path!, slice);
-            let errors: number[] | undefined;
-            if (showErrors && file.errorPath) {
-              try {
-                errors = await fetchErrorData(filepath, file.errorPath, slice);
-              } catch (error) {
-                console.warn(`Failed to fetch error data for ${file.filename}:`, error);
-              }
-            }
-            return {
-              key,
-              line: {
-                filename: slice === undefined ? file.filename : `${file.filename} [slice ${slice}]`,
-                data,
-                errors,
-              },
-            };
-          })
-        );
-        if (isCurrent && navigationId === filesRequestId.current) {
-          // Retain only the current curves, so returning to a deselected file still refreshes its data.
-          plottedData.current = new Map(results.map(({ key, line }) => [key, line]));
-          setLinePlotData(results.map(({ line }) => line));
-        }
-      } catch (error) {
-        if (!isCurrent || navigationId !== filesRequestId.current) return;
-        console.error('Error fetching data:', error);
-        setError('Failed to fetch data. Please check your backend connection.');
-        setLinePlotData([]);
-      } finally {
-        if (isCurrent && navigationId === filesRequestId.current) setLoadingPlotData(false);
-      }
-    };
-    void fetchAllData();
-    return () => {
-      isCurrent = false;
-    };
-  }, [plotSelection, showErrors]);
 
   const selectedInstrumentName = getCanonicalInstrumentName(instrumentName);
   const instrumentCrumb = selectedInstrumentName ? (
@@ -663,6 +593,7 @@ const ExperimentViewer: React.FC = (): JSX.Element => {
               onPageChange={handlePageChange}
               onFileToggle={handleFileToggle}
               onDatasetChange={handleDatasetChange}
+              onGemChange={handleGemChange}
               onSelectionChange={handleSelectionChange}
               autoSelectPrimary={autoSelectPrimary}
               onAutoSelectPrimaryChange={setAutoSelectPrimary}
@@ -684,7 +615,7 @@ const ExperimentViewer: React.FC = (): JSX.Element => {
             }}
           >
             {/* Loading indicator */}
-            {(loadingPlotData || loadingFileSelection) && (
+            {(plot.loading || loadingFileSelection) && (
               <Box
                 sx={{
                   position: 'absolute',
@@ -729,7 +660,11 @@ const ExperimentViewer: React.FC = (): JSX.Element => {
             {/* Conditional viewer rendering */}
             {activeViewerTab === '1d' ? (
               <PlotViewer
-                linePlotData={linePlotData}
+                linePlotData={plot.lines}
+                bankAxis={plot.axis}
+                onAxisChange={plot.setAxis}
+                missingBanks={plot.missing}
+                mixed={plot.mixed}
                 showErrors={showErrors}
                 onShowErrorsChange={setShowErrors}
                 emptyTitle={isSearchActive ? undefined : 'Search by instrument, experiment number, or run/file'}

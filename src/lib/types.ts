@@ -1,8 +1,7 @@
 // ============= H5 Viewer Types =============
 // Types for HDF5 data visualization
 
-import { DataArray1D } from './plottingServiceAPI';
-
+import type { DataArray1D } from './plottingServiceAPI';
 import type { DType } from '@h5web/app';
 
 export const reductionStates = ['ERROR', 'UNSUCCESSFUL', 'SUCCESSFUL', 'NOT_STARTED'] as const;
@@ -69,9 +68,34 @@ export interface DatasetInfo {
   isPrimary?: boolean; // Whether this dataset has a 'signal' attribute (primary data)
 }
 
+export const AXIS_LABELS = {
+  dSpacing: 'D-spacing (Å)',
+  TOF: 'Time of flight (µs)',
+  index: 'Index',
+};
+
+export type PlotAxis = keyof typeof AXIS_LABELS;
+
+export interface GemBank {
+  number: number;
+  path: string;
+  slice?: number;
+  errorPath?: string;
+  axisPath?: string;
+  axisSlice?: number;
+  unit?: Exclude<PlotAxis, 'index'>;
+}
+
 // File configuration for H5 data fetching and visualization
 export interface FileConfig {
   filename: string;
+  instrument?: string;
+  experimentNumber?: number;
+  gem?: {
+    banks: GemBank[];
+    selected: number[];
+    mode: 'banks' | 'dataset';
+  };
   fullPath?: string; // Full path from the plotting API
   path?: string; // Selected dataset path (undefined until user selects)
   errorPath?: string; // Path to error dataset if available
@@ -91,6 +115,10 @@ export interface LinePlotData {
   data: DataArray1D;
   errors?: DataArray1D;
   color?: string;
+  bank?: number;
+  fileIndex?: number;
+  x?: DataArray1D;
+  axis?: PlotAxis;
 }
 
 // Filter for the h5 files to include
