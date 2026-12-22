@@ -627,13 +627,13 @@ describe('Experiment viewer', { timeout: 30000 }, () => {
     const user = userEvent.setup();
     servePages([[pageJob(10), makeJob()], [pageJob(11)]]);
     renderViewer();
+    const openedReduction = await screen.findByRole('button', { name: /LOQ7.nxs/, current: true }, { timeout: 5000 });
     await waitFor(() => expect(screen.getByTestId('plot-data')).toHaveTextContent(selectedFilename));
     expect(fiaApi.get).not.toHaveBeenCalledWith('/job/7');
     expect(screen.getByRole('button', { name: 'Browse instruments' })).toBeVisible();
     expect(screen.getByRole('spinbutton', { name: 'Experiment number' })).toHaveValue(12345);
     expect(screen.getByRole('navigation', { name: 'Experiment viewer job pages' })).toBeVisible();
     expect(screen.getAllByRole('button', { name: /LOQ7.nxs/ })).toHaveLength(1);
-    const openedReduction = screen.getByRole('button', { name: /LOQ7.nxs/, current: true });
     expect(openedReduction).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByRole('button', { name: /LOQ\d+\.nxs/ })).toEqual([
       openedReduction,
