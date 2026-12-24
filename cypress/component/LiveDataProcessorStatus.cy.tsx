@@ -154,33 +154,42 @@ describe('LiveDataProcessorStatus', () => {
     cy.screenshot('live-data-processor-states-dark', { capture: 'viewport' });
   });
 
-  it('renders a single processor status badge in context on the LiveData page', () => {
-    cy.viewport(1280, 760);
-    const liveState = makeState({
-      state: 'real_time',
-      lag_seconds: 0.4,
-      updated_at: new Date().toISOString(),
+  (['light', 'dark'] as const).forEach((mode) => {
+    it(`renders a single processor status badge and tooltip in context on the LiveData page (${mode} mode)`, () => {
+      cy.viewport(1280, 760);
+      const liveState = makeState({
+        state: 'real_time',
+        lag_seconds: 0.4,
+        updated_at: new Date().toISOString(),
+      });
+
+      cy.intercept('GET', '**/live-data/instruments', ['MARI', 'MERLIN']).as('getInstruments');
+      cy.intercept('GET', '**/live-data/MERLIN/status', liveState).as('getStatus');
+      cy.intercept('GET', '**/live/live-data/MERLIN/files', ['MERLIN00075560_live.nxs', 'MERLIN00075560_ei25.nxs']).as(
+        'getFiles'
+      );
+
+      const theme = createTheme({ palette: { mode } });
+      mount(
+        <ThemeProvider theme={theme}>
+          <Box sx={{ minHeight: '100vh', backgroundColor: theme.palette.background.default }}>
+            <MemoryRouter initialEntries={['/live-data/MERLIN']}>
+              <Route path="/live-data/:instrumentName?">
+                <LiveData />
+              </Route>
+            </MemoryRouter>
+          </Box>
+        </ThemeProvider>
+      );
+
+      cy.wait('@getStatus');
+      cy.contains('[role="status"]', 'Real-time').should('be.visible');
+      cy.get('[data-testid="live-data-active-run"]').should('contain', 'MERLIN00075560');
+      cy.screenshot(`live-data-page-${mode}`, { capture: 'viewport' });
+
+      cy.contains('[role="status"]', 'Real-time').trigger('mouseover');
+      cy.contains('Events: 1,245,000').should('be.visible');
+      cy.screenshot(`live-data-page-${mode}-tooltip`, { capture: 'viewport' });
     });
-
-    cy.intercept('GET', '**/live-data/instruments', ['MARI', 'MERLIN']).as('getInstruments');
-    cy.intercept('GET', '**/live-data/MERLIN/status', liveState).as('getStatus');
-    cy.intercept('GET', '**/live/live-data/MERLIN/files', ['MERLIN00075560_live.nxs', 'MERLIN00075560_ei25.nxs']).as(
-      'getFiles'
-    );
-
-    mount(
-      <ThemeProvider theme={createTheme({ palette: { mode: 'light' } })}>
-        <MemoryRouter initialEntries={['/live-data/MERLIN']}>
-          <Route path="/live-data/:instrumentName?">
-            <LiveData />
-          </Route>
-        </MemoryRouter>
-      </ThemeProvider>
-    );
-
-    cy.wait('@getStatus');
-    cy.contains('[role="status"]', 'Real-time').should('be.visible');
-    cy.get('[data-testid="live-data-active-run"]').should('contain', 'MERLIN00075560');
-    cy.screenshot('live-data-page-context', { capture: 'viewport' });
   });
 });
