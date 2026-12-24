@@ -1,38 +1,113 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { JSDOM } from 'jsdom';
 
 import { encodeImage } from './encode-image.mjs';
 
-const [source, target] = process.argv.slice(2);
+const helpOrigin = 'https://help.invalid';
 const resourcePath = '/res/images/';
-const imageTag = /<img\b[^>]*?\bsrc=(['"])\/res\/images\/([\w-][\w.-]*)\1[^>]*>/gi;
-const strings = JSON.parse(await readFile(join(source, 'default.json'), 'utf8'));
-const help = strings['help-page'];
-const images = new Map();
-await mkdir(join(target, 'images'), { recursive: true });
 
-// This image is used by the plugin's data-viewer fallback, not by the help page.
-await copyFile(join(source, 'images', 'monkey.webp'), join(target, 'images', 'monkey.webp'));
-
-for (const filename of new Set(Array.from(help.contents.matchAll(imageTag), (match) => match[2]))) {
-  const input = join(source, 'images', filename);
-  const extension = extname(filename);
-  if (!/^\.(png|jpe?g)$/i.test(extension)) {
-    await copyFile(input, join(target, 'images', filename));
-    continue;
+function localImage(reference) {
+  const url = new URL(reference, helpOrigin);
+  if (url.origin !== helpOrigin || !url.pathname.startsWith(resourcePath)) {
+    return undefined;
   }
-  const { avif, webp } = await encodeImage(input, 'help');
-  await writeFile(join(target, 'images', `${filename}.avif`), avif);
-  await writeFile(join(target, 'images', `${filename}.webp`), webp);
-  images.set(filename, { avif: `${filename}.avif`, webp: `${filename}.webp` });
+
+  const segments = url.pathname.slice(resourcePath.length).split('/').map(decodeURIComponent);
+  if (segments.some((segment) => !segment || segment === '..' || /[\\/\\\\\0]/.test(segment))) {
+    throw new Error(`Invalid Help image path: ${reference}`);
+  }
+  return { filename: segments.join('/'), url };
 }
 
-help.contents = help.contents.replaceAll(imageTag, (tag, quote, filename) => {
-  const variants = images.get(filename);
-  if (!variants) {
-    return tag;
+function srcsetUrls(srcset) {
+  const urls = [];
+  let remaining = srcset;
+  while (remaining) {
+    const token = /^[,\s]*([^,\s]\S*)/.exec(remaining);
+    if (!token) break;
+
+    const url = token[1];
+    urls.push(url.replace(/,+$/, ''));
+    remaining = remaining.slice(token[0].length);
+
+    // A trailing comma ends a candidate without a descriptor. Commas inside URLs are preserved.
+    if (!url.endsWith(',')) {
+      const separator = remaining.indexOf(',');
+      remaining = separator === -1 ? '' : remaining.slice(separator + 1);
+    }
   }
-  const fallback = tag.replace(resourcePath + filename, resourcePath + variants.webp);
-  return `<picture><source type="image/avif" srcset="${resourcePath}${variants.avif}">${fallback}</picture>`;
-});
-await writeFile(join(target, 'default.json'), JSON.stringify(strings));
+  return urls;
+}
+
+export async function stageHelpImages(source, target) {
+  const strings = JSON.parse(await readFile(join(source, 'default.json'), 'utf8'));
+  const help = strings['help-page'];
+  const fragment = JSDOM.fragment(help.contents);
+  const targetImages = join(target, 'images');
+  const staged = new Set();
+  const sourceImage = (filename) => join(source, 'images', filename);
+
+  async function stage(filename, write) {
+    if (staged.has(filename)) return;
+    const output = join(targetImages, filename);
+    await mkdir(dirname(output), { recursive: true });
+    await write(output);
+    staged.add(filename);
+  }
+
+  // The FIA plugin references this image directly from its data-viewer fallback.
+  await stage('monkey.webp', (output) => copyFile(sourceImage('monkey.webp'), output));
+
+  const converted = new Set();
+  for (const img of fragment.querySelectorAll('img[src]')) {
+    const image = localImage(img.getAttribute('src'));
+    if (
+      !image ||
+      !/^[.](png|jpe?g)$/i.test(extname(image.filename)) ||
+      img.closest('picture') ||
+      img.hasAttribute('srcset')
+    ) {
+      continue;
+    }
+
+    const { filename, url } = image;
+    if (!converted.has(filename)) {
+      const { avif, webp } = await encodeImage(await readFile(sourceImage(filename)), 'help');
+      await stage(`${filename}.avif`, (output) => writeFile(output, avif));
+      await stage(`${filename}.webp`, (output) => writeFile(output, webp));
+      converted.add(filename);
+    }
+
+    const picture = img.ownerDocument.createElement('picture');
+    const avif = img.ownerDocument.createElement('source');
+    avif.setAttribute('type', 'image/avif');
+    avif.setAttribute('srcset', `${url.pathname}.avif${url.search}${url.hash}`);
+    img.setAttribute('src', `${url.pathname}.webp${url.search}${url.hash}`);
+    img.replaceWith(picture);
+    picture.append(avif, img);
+  }
+
+  // Stage any local references left in the final markup, including author-provided picture sources.
+  // A missing file rejects the build before the rewritten configuration is published.
+  for (const element of fragment.querySelectorAll('img[src], img[srcset], picture > source[srcset]')) {
+    const references = srcsetUrls(element.getAttribute('srcset') ?? '');
+    if (element.hasAttribute('src')) references.push(element.getAttribute('src'));
+    for (const reference of references) {
+      const image = localImage(reference);
+      if (image) await stage(image.filename, (output) => copyFile(sourceImage(image.filename), output));
+    }
+  }
+
+  const template = fragment.ownerDocument.createElement('template');
+  template.content.append(fragment);
+  help.contents = template.innerHTML;
+  await writeFile(join(target, 'default.json'), JSON.stringify(strings));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [source, target] = process.argv.slice(2);
+  await stageHelpImages(source, target);
+}

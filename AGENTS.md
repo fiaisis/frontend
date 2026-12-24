@@ -427,8 +427,9 @@ Both images, once built, have their staging manifests (`components/frontend/` an
   (TypeScript, near-identical content) appears to be an unused leftover — the configured entrypoint
   is `setupTests.js`. `@types/jest` is present as a dependency but is not the active test runner.
   ```shell
-  yarn test            # vitest run --coverage
-  yarn test:watch      # vitest (watch mode)
+  yarn test            # asset pipeline tests and Vitest coverage
+  yarn test:assets     # encoder, Help staging and production plugin asset tests
+  yarn test:watch      # Vitest watch mode
   ```
   Coverage excludes `src/h5web/**`, `cypress/**`, and a handful of entrypoint/setup files — see
   `vitest.config.ts` for the exact list before assuming a file should/shouldn't be covered.
