@@ -46,7 +46,7 @@ export type InstrumentData = {
   infoPage: string;
   image?: {
     avif?: string;
-    fallback: string;
+    url: string;
     alt: string;
   };
   scientists: string[];

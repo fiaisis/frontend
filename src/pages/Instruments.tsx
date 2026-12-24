@@ -250,7 +250,7 @@ const Instruments: React.FC = () => {
                         {instrument.image.avif && <source srcSet={instrument.image.avif} type="image/avif" />}
                         <Box
                           component="img"
-                          src={instrument.image.fallback}
+                          src={instrument.image.url}
                           alt={instrument.image.alt}
                           loading="lazy"
                           sx={{

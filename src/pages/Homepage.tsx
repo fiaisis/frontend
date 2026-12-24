@@ -25,8 +25,8 @@ const Decal2Image = svgToDataUri(Decal2Svg);
 const Decal2DarkImage = svgToDataUri(Decal2DarkSvg);
 const Decal2DarkHCImage = svgToDataUri(Decal2DarkHCSvg);
 
-function imageBackground({ avif, fallback }: FiaImageAsset, overlay?: string) {
-  const fallbackUrl = `url(${fallback})`;
+function imageBackground({ avif, url }: FiaImageAsset, overlay?: string) {
+  const fallbackUrl = `url(${url})`;
   const layers = overlay ? `, url(${overlay})` : '';
   return {
     backgroundImage: fallbackUrl + layers,

@@ -5,7 +5,7 @@ declare module '*.svg?raw' {
   export default content;
 }
 
-type FiaImageAsset = { avif?: string; fallback: string };
+type FiaImageAsset = { avif?: string; url: string };
 
 declare module '*?fia-image=instrument' {
   const image: FiaImageAsset;

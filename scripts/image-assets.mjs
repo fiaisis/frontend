@@ -36,7 +36,7 @@ export function imageAssetsPlugin() {
       const request = imageRequest.exec(id);
       const path = id.slice(assetId.length, request.index);
       if (config.command === 'serve') {
-        return `import fallback from ${JSON.stringify(path + '?no-inline')}; export default { fallback };`;
+        return `import fallback from ${JSON.stringify(path + '?no-inline')}; export default { url: fallback };`;
       }
       this.addWatchFile(path);
       const profile = request[1];
@@ -49,7 +49,7 @@ export function imageAssetsPlugin() {
         emitted.add(reference);
         return `import.meta.ROLLUP_FILE_URL_${reference}`;
       };
-      return `export default { avif: ${emit('avif', avif)}, fallback: ${emit('webp', webp)} };`;
+      return `export default { avif: ${emit('avif', avif)}, url: ${emit('webp', webp)} };`;
     },
     resolveFileUrl({ referenceId, fileName }) {
       // Rollup's default IIFE URL follows the script origin when no plugin base was specified.
