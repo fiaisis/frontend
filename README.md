@@ -136,16 +136,16 @@ unreachable. Instead, we serve the AMD build of the `monaco-editor` package we a
 
 Certain features of the frontend such as the help page are handled by files in SciGateway which are overwritten during production to display the correct information to users. Files for this purpose are stored in the [`container`](https://github.com/fiaisis/frontend/tree/main/container) folder. Any changes made locally to this folder won't be visible when running the web application using `yarn start`. So to test changes, you either need to modify SciGateway's files or create a container image. To do this we recommend installing and using [Docker](https://www.docker.com/).
 
-#### To build the frontend:
+#### To build the frontend image from the frontend repository root
 
 ```bash
-docker build . -t ghcr.io/fiaisis/frontend -f ./frontend.dockerfile
+docker build . -t ghcr.io/fiaisis/frontend -f ./container/frontend.dockerfile
 ```
 
 #### To build the FIA-customised SciGateway image from the frontend repository root
 
 ```bash
-docker build . -t ghcr.io/fiaisis/scigateway -f ./container/scigateway.dockerfile
+docker build --platform linux/amd64 . -t ghcr.io/fiaisis/scigateway -f ./container/scigateway.dockerfile
 ```
 
 #### To run the frontend container:
