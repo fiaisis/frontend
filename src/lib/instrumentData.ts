@@ -1,3 +1,156 @@
+const alfImage = {
+  avif: new URL('../images/instruments/alf.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/alf.webp?no-inline', import.meta.url).href,
+};
+const argusImage = {
+  avif: new URL('../images/instruments/argus.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/argus.webp?no-inline', import.meta.url).href,
+};
+const chipirImage = {
+  avif: new URL('../images/instruments/chipir.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/chipir.webp?no-inline', import.meta.url).href,
+};
+const chronusImage = {
+  avif: new URL('../images/instruments/chronus.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/chronus.webp?no-inline', import.meta.url).href,
+};
+const crispImage = {
+  avif: new URL('../images/instruments/crisp.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/crisp.webp?no-inline', import.meta.url).href,
+};
+const emuImage = {
+  avif: new URL('../images/instruments/emu.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/emu.webp?no-inline', import.meta.url).href,
+};
+const enginxImage = {
+  avif: new URL('../images/instruments/enginx.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/enginx.webp?no-inline', import.meta.url).href,
+};
+const gemImage = {
+  avif: new URL('../images/instruments/gem.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/gem.webp?no-inline', import.meta.url).href,
+};
+const hifiImage = {
+  avif: new URL('../images/instruments/hifi.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/hifi.webp?no-inline', import.meta.url).href,
+};
+const hrpdImage = {
+  avif: new URL('../images/instruments/hrpd.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/hrpd.webp?no-inline', import.meta.url).href,
+};
+const imatImage = {
+  avif: new URL('../images/instruments/imat.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/imat.webp?no-inline', import.meta.url).href,
+};
+const inesImage = {
+  avif: new URL('../images/instruments/ines.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/ines.webp?no-inline', import.meta.url).href,
+};
+const interImage = {
+  avif: new URL('../images/instruments/inter.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/inter.webp?no-inline', import.meta.url).href,
+};
+const irisImage = {
+  avif: new URL('../images/instruments/iris.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/iris.webp?no-inline', import.meta.url).href,
+};
+const larmorImage = {
+  avif: new URL('../images/instruments/larmor.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/larmor.webp?no-inline', import.meta.url).href,
+};
+const letImage = {
+  avif: new URL('../images/instruments/let.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/let.webp?no-inline', import.meta.url).href,
+};
+const loqImage = {
+  avif: new URL('../images/instruments/loq.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/loq.webp?no-inline', import.meta.url).href,
+};
+const mapsImage = {
+  avif: new URL('../images/instruments/maps.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/maps.webp?no-inline', import.meta.url).href,
+};
+const mariImage = {
+  avif: new URL('../images/instruments/mari.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/mari.webp?no-inline', import.meta.url).href,
+};
+const merlinImage = {
+  avif: new URL('../images/instruments/merlin.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/merlin.webp?no-inline', import.meta.url).href,
+};
+const musrImage = {
+  avif: new URL('../images/instruments/musr.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/musr.webp?no-inline', import.meta.url).href,
+};
+const muxImage = {
+  avif: new URL('../images/instruments/mux.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/mux.webp?no-inline', import.meta.url).href,
+};
+const nileImage = {
+  avif: new URL('../images/instruments/nile.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/nile.webp?no-inline', import.meta.url).href,
+};
+const nimrodImage = {
+  avif: new URL('../images/instruments/nimrod.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/nimrod.webp?no-inline', import.meta.url).href,
+};
+const offspecImage = {
+  avif: new URL('../images/instruments/offspec.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/offspec.webp?no-inline', import.meta.url).href,
+};
+const osirisImage = {
+  avif: new URL('../images/instruments/osiris.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/osiris.webp?no-inline', import.meta.url).href,
+};
+const pearlImage = {
+  avif: new URL('../images/instruments/pearl.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/pearl.webp?no-inline', import.meta.url).href,
+};
+const polarisImage = {
+  avif: new URL('../images/instruments/polaris.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/polaris.webp?no-inline', import.meta.url).href,
+};
+const polrefImage = {
+  avif: new URL('../images/instruments/polref.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/polref.webp?no-inline', import.meta.url).href,
+};
+const rfMusrImage = {
+  avif: new URL('../images/instruments/rf-musr.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/rf-musr.webp?no-inline', import.meta.url).href,
+};
+const sandalsImage = {
+  avif: new URL('../images/instruments/sandals.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/sandals.webp?no-inline', import.meta.url).href,
+};
+const sans2dImage = {
+  avif: new URL('../images/instruments/sans2d.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/sans2d.webp?no-inline', import.meta.url).href,
+};
+const surfImage = {
+  avif: new URL('../images/instruments/surf.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/surf.webp?no-inline', import.meta.url).href,
+};
+const sxdImage = {
+  avif: new URL('../images/instruments/sxd.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/sxd.webp?no-inline', import.meta.url).href,
+};
+const toscaImage = {
+  avif: new URL('../images/instruments/tosca.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/tosca.webp?no-inline', import.meta.url).href,
+};
+const vesuvioImage = {
+  avif: new URL('../images/instruments/vesuvio.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/vesuvio.webp?no-inline', import.meta.url).href,
+};
+const wishImage = {
+  avif: new URL('../images/instruments/wish.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/wish.webp?no-inline', import.meta.url).href,
+};
+const zoomImage = {
+  avif: new URL('../images/instruments/zoom.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/zoom.webp?no-inline', import.meta.url).href,
+};
+
 export type InstrumentData = {
   id: number;
   name: string;
@@ -6,6 +159,7 @@ export type InstrumentData = {
   techniques?: string[];
   infoPage: string;
   image?: {
+    avif?: string;
     url: string;
     alt: string;
   };
@@ -21,7 +175,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron diffraction',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/alf/',
     image: {
-      url: new URL('../images/instruments/alf.jpg?no-inline', import.meta.url).href,
+      ...alfImage,
       alt: 'The inside of the ALF beamline',
     },
     scientists: ['Helen Walker', 'Russell Ewings'],
@@ -34,7 +188,7 @@ export const instruments: InstrumentData[] = [
     type: 'Muon spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/argus/',
     image: {
-      url: new URL('../images/instruments/argus.jpg?no-inline', import.meta.url).href,
+      ...argusImage,
       alt: 'A close-up of the Argus circular detector array',
     },
     scientists: [],
@@ -47,7 +201,7 @@ export const instruments: InstrumentData[] = [
     type: 'Irradiation',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/chipir/',
     image: {
-      url: new URL('../images/instruments/chipir.jpg?no-inline', import.meta.url).href,
+      ...chipirImage,
       alt: 'Electronics testing on the ChipIr beamline',
     },
     scientists: ['Carlo Cazzaniga', 'Christopher Frost', 'Maria Kastriotou'],
@@ -60,7 +214,7 @@ export const instruments: InstrumentData[] = [
     type: 'Muon spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/chronus/',
     image: {
-      url: new URL('../images/instruments/chronus.jpg?no-inline', import.meta.url).href,
+      ...chronusImage,
       alt: 'The Chronus instrument',
     },
     scientists: [],
@@ -73,7 +227,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron reflectometry',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/crisp/',
     image: {
-      url: new URL('../images/instruments/crisp.jpg?no-inline', import.meta.url).href,
+      ...crispImage,
       alt: 'A close-up of a wavelength-shifting fibre detector',
     },
     scientists: ['Christy Kinane', 'Robert Dalgliesh'],
@@ -86,7 +240,7 @@ export const instruments: InstrumentData[] = [
     type: 'Muon spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/emu/',
     image: {
-      url: new URL('../images/instruments/emu.jpg?no-inline', import.meta.url).href,
+      ...emuImage,
       alt: 'The Emu instrument at ISIS',
     },
     scientists: ['John Wilkinson', 'Koji Yokoyama', 'Stephen Cottrell'],
@@ -99,7 +253,7 @@ export const instruments: InstrumentData[] = [
     type: 'Engineering diffraction',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/engin-x/',
     image: {
-      url: new URL('../images/instruments/enginx.jpg?no-inline', import.meta.url).href,
+      ...enginxImage,
       alt: 'The Engin-X instrument at ISIS',
     },
     scientists: ['Joe Kelleher', 'Ruiyao Zhang', 'Tung Lik Lee'],
@@ -113,7 +267,7 @@ export const instruments: InstrumentData[] = [
     techniques: ['Crystallography', 'Neutron diffraction', 'Total scattering'],
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/gem/',
     image: {
-      url: new URL('../images/instruments/gem.jpg?no-inline', import.meta.url).href,
+      ...gemImage,
       alt: 'The detectors of the GEM instrument at ISIS',
     },
     scientists: ['Alex Hannon', 'Gabriel Perez', 'Ivan da Silva'],
@@ -126,7 +280,7 @@ export const instruments: InstrumentData[] = [
     type: 'Muon spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/hifi/',
     image: {
-      url: new URL('../images/instruments/hifi.jpg?no-inline', import.meta.url).href,
+      ...hifiImage,
       alt: 'The HiFi instrument at ISIS',
     },
     scientists: ['James Lord', 'Koji Yokoyama', 'Mark Telling'],
@@ -140,7 +294,7 @@ export const instruments: InstrumentData[] = [
     techniques: ['Crystallography', 'Neutron diffraction'],
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/hrpd/',
     image: {
-      url: new URL('../images/instruments/hrpd.jpg?no-inline', import.meta.url).href,
+      ...hrpdImage,
       alt: 'Part of the HRPD instrument at ISIS',
     },
     scientists: ['Dominic Fortes'],
@@ -154,7 +308,7 @@ export const instruments: InstrumentData[] = [
     techniques: ['Engineering diffraction', 'Neutron imaging'],
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/imat/',
     image: {
-      url: new URL('../images/instruments/imat.jpg?no-inline', import.meta.url).href,
+      ...imatImage,
       alt: 'The inside of the IMAT blockhouse',
     },
     scientists: ['Ranggi Ramadhan', 'Sylvia Britto', 'Winfried Kockelmann'],
@@ -168,7 +322,7 @@ export const instruments: InstrumentData[] = [
     techniques: ['Elemental analysis', 'Neutron diffraction'],
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/ines/',
     image: {
-      url: new URL('../images/instruments/ines.jpg?no-inline', import.meta.url).href,
+      ...inesImage,
       alt: 'A copper statue surrounded by a bank of detectors',
     },
     scientists: ['Antonella Scherillo'],
@@ -181,7 +335,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron reflectometry',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/inter/',
     image: {
-      url: new URL('../images/instruments/inter.jpg?no-inline', import.meta.url).href,
+      ...interImage,
       alt: 'The Inter instrument at ISIS',
     },
     scientists: ['Arwel Hughes', 'Maximilian Skoda', 'Oleksandr Tomchuk'],
@@ -194,7 +348,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/iris/',
     image: {
-      url: new URL('../images/instruments/iris.jpg?no-inline', import.meta.url).href,
+      ...irisImage,
       alt: 'The Iris instrument at ISIS',
     },
     scientists: ['Ian Silverwood', 'Mona Sarter'],
@@ -207,7 +361,7 @@ export const instruments: InstrumentData[] = [
     type: 'Small-angle neutron scattering',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/larmor/',
     image: {
-      url: new URL('../images/instruments/larmor.jpg?no-inline', import.meta.url).href,
+      ...larmorImage,
       alt: 'The Larmor instrument at ISIS',
     },
     scientists: ['Gregory Smith', 'Robert Dalgliesh', 'Steven Parnell'],
@@ -220,7 +374,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/let/',
     image: {
-      url: new URL('../images/instruments/let.jpg?no-inline', import.meta.url).href,
+      ...letImage,
       alt: 'A user loading a sample into the LET instrument',
     },
     scientists: ['George Wood', 'Ross Stewart'],
@@ -233,7 +387,7 @@ export const instruments: InstrumentData[] = [
     type: 'Small-angle neutron scattering',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/loq/',
     image: {
-      url: new URL('../images/instruments/loq.png?no-inline', import.meta.url).href,
+      ...loqImage,
       alt: 'The LoQ instrument at ISIS',
     },
     scientists: ['Leide Cavalcanti', 'Robert Dalgliesh'],
@@ -246,7 +400,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/maps/',
     image: {
-      url: new URL('../images/instruments/maps.jpg?no-inline', import.meta.url).href,
+      ...mapsImage,
       alt: 'The Maps instrument at ISIS',
     },
     scientists: ['Hamish Cavaye', 'Stewart Parker', 'Travis Williams'],
@@ -259,7 +413,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/mari/',
     image: {
-      url: new URL('../images/instruments/mari.jpg?no-inline', import.meta.url).href,
+      ...mariImage,
       alt: 'The Mari instrument at ISIS',
     },
     scientists: ['Duc Le', 'Goran Nilsen'],
@@ -271,7 +425,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/merlin/',
     image: {
-      url: new URL('../images/instruments/merlin.jpg?no-inline', import.meta.url).href,
+      ...merlinImage,
       alt: 'A person standing next to Merlin shielding',
     },
     scientists: ['Devashibhai Adroja', 'Viviane Pecanha Antonio'],
@@ -283,7 +437,7 @@ export const instruments: InstrumentData[] = [
     type: 'Muon spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/musr/',
     image: {
-      url: new URL('../images/instruments/musr.jpg?no-inline', import.meta.url).href,
+      ...musrImage,
       alt: 'The MuSR instrument at ISIS',
     },
     scientists: ['Alex Louat', 'Peter Baker', 'Rhea Stewart'],
@@ -297,7 +451,7 @@ export const instruments: InstrumentData[] = [
     techniques: ['Elemental analysis', 'Muon spectroscopy'],
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/mux/',
     image: {
-      url: new URL('../images/instruments/mux.jpg?no-inline', import.meta.url).href,
+      ...muxImage,
       alt: 'A statue surrounded by detectors',
     },
     scientists: ['Adrian Hillier', 'Sayani Biswas'],
@@ -310,7 +464,7 @@ export const instruments: InstrumentData[] = [
     type: 'Irradiation',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/nile/',
     image: {
-      url: new URL('../images/instruments/nile.jpg?no-inline', import.meta.url).href,
+      ...nileImage,
       alt: 'The Nile instrument at ISIS',
     },
     scientists: ['Carlo Cazzaniga', 'Christopher Frost', 'Maria Kastriotou'],
@@ -323,7 +477,7 @@ export const instruments: InstrumentData[] = [
     type: 'Total scattering',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/nimrod/',
     image: {
-      url: new URL('../images/instruments/nimrod.png?no-inline', import.meta.url).href,
+      ...nimrodImage,
       alt: 'ISIS users on the Nimrod instrument',
     },
     scientists: ['Tom Headen', 'Tristan Youngs'],
@@ -336,7 +490,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron reflectometry',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/offspec/',
     image: {
-      url: new URL('../images/instruments/offspec.jpg?no-inline', import.meta.url).href,
+      ...offspecImage,
       alt: 'A disc-shaped sample on the OffSpec instrument',
     },
     scientists: ['Mario Campana', 'Stephen Hall'],
@@ -349,7 +503,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/osiris/',
     image: {
-      url: new URL('../images/instruments/osiris.png?no-inline', import.meta.url).href,
+      ...osirisImage,
       alt: 'The Osiris instrument at ISIS',
     },
     scientists: ['Franz Demmel', 'Sanghamitra Mukhopadhyay'],
@@ -363,7 +517,7 @@ export const instruments: InstrumentData[] = [
     techniques: ['Crystallography', 'Neutron diffraction'],
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/pearl/',
     image: {
-      url: new URL('../images/instruments/pearl.jpg?no-inline', import.meta.url).href,
+      ...pearlImage,
       alt: 'The Pearl instrument at ISIS',
     },
     scientists: ['Craig Bull', 'Nick Funnell'],
@@ -377,7 +531,7 @@ export const instruments: InstrumentData[] = [
     techniques: ['Crystallography', 'Neutron diffraction', 'Total scattering'],
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/polaris/',
     image: {
-      url: new URL('../images/instruments/polaris.jpeg?no-inline', import.meta.url).href,
+      ...polarisImage,
       alt: 'The Polaris detector bank',
     },
     scientists: ['Gabriel Perez', 'Helen Playford', 'Paul Henry', 'Ron Smith'],
@@ -390,7 +544,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron reflectometry',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/polref/',
     image: {
-      url: new URL('../images/instruments/polref.jpg?no-inline', import.meta.url).href,
+      ...polrefImage,
       alt: 'The PolRef instrument',
     },
     scientists: ['Andrew Caruana', 'Christy Kinane'],
@@ -403,7 +557,7 @@ export const instruments: InstrumentData[] = [
     type: 'Muon spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/rf-musr/',
     image: {
-      url: new URL('../images/instruments/rf-musr.jpg?no-inline', import.meta.url).href,
+      ...rfMusrImage,
       alt: 'RF pulse sequence synchronised with muon implantation signals',
     },
     scientists: ['Alex Louat', 'James Lord', 'Stephen Cottrell'],
@@ -416,7 +570,7 @@ export const instruments: InstrumentData[] = [
     type: 'Total scattering',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/sandals/',
     image: {
-      url: new URL('../images/instruments/sandals.jpg?no-inline', import.meta.url).href,
+      ...sandalsImage,
       alt: 'The SANDALS instrument at ISIS',
     },
     scientists: ['Oliver Alderman', 'Terri-Louise Hughes'],
@@ -429,7 +583,7 @@ export const instruments: InstrumentData[] = [
     type: 'Small-angle neutron scattering',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/sans2d/',
     image: {
-      url: new URL('../images/instruments/sans2d.jpg?no-inline', import.meta.url).href,
+      ...sans2dImage,
       alt: 'A large green experimental area on SANS2D',
     },
     scientists: ['James Doutch', 'Lauren Matthews', 'Najet Mahmoudi'],
@@ -441,7 +595,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron reflectometry',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/surf/',
     image: {
-      url: new URL('../images/instruments/surf.png?no-inline', import.meta.url).href,
+      ...surfImage,
       alt: 'A blue sketch of a leaf',
     },
     scientists: ['Arwel Hughes', 'Mario Campana'],
@@ -455,7 +609,7 @@ export const instruments: InstrumentData[] = [
     techniques: ['Crystallography', 'Neutron diffraction'],
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/sxd/',
     image: {
-      url: new URL('../images/instruments/sxd.jpg?no-inline', import.meta.url).href,
+      ...sxdImage,
       alt: 'The SXD sample area',
     },
     scientists: ['Matthias Gutmann', 'Silvia Capelli'],
@@ -468,7 +622,7 @@ export const instruments: InstrumentData[] = [
     type: 'Neutron spectroscopy',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/tosca/',
     image: {
-      url: new URL('../images/instruments/tosca.png?no-inline', import.meta.url).href,
+      ...toscaImage,
       alt: 'The Tosca instrument at ISIS',
     },
     scientists: ['Jeff Armstrong', 'Svemir Rudic'],
@@ -482,7 +636,7 @@ export const instruments: InstrumentData[] = [
     techniques: ['Neutron diffraction', 'Neutron spectroscopy'],
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/vesuvio/',
     image: {
-      url: new URL('../images/instruments/vesuvio.jpg?no-inline', import.meta.url).href,
+      ...vesuvioImage,
       alt: 'A scientist at the Vesuvio instrument',
     },
     scientists: ['Andrew Seel', 'Anna Marsicano', 'Matthew Krzystyniak'],
@@ -496,7 +650,7 @@ export const instruments: InstrumentData[] = [
     techniques: ['Crystallography', 'Neutron diffraction'],
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/wish/',
     image: {
-      url: new URL('../images/instruments/wish.jpg?no-inline', import.meta.url).href,
+      ...wishImage,
       alt: 'The WISH instrument at ISIS',
     },
     scientists: ['Dmitry Khalyavin', 'Fabio Orlandi', 'Pascal Manuel'],
@@ -509,7 +663,7 @@ export const instruments: InstrumentData[] = [
     type: 'Small-angle neutron scattering',
     infoPage: 'https://www.isis.stfc.ac.uk/instruments/zoom/',
     image: {
-      url: new URL('../images/instruments/zoom.jpg?no-inline', import.meta.url).href,
+      ...zoomImage,
       alt: 'The Zoom instrument at ISIS',
     },
     scientists: ['Diego Alba Venero', 'Dirk Honecker', 'Leide Cavalcanti'],

@@ -9,7 +9,7 @@ import { monacoAssetsPlugin } from './scripts/copy-monaco.mjs';
 const bundleReact = process.env.BUNDLE_REACT === 'true';
 
 export default defineConfig({
-  base: process.env.VITE_PLUGIN_URL ? `${process.env.VITE_PLUGIN_URL}/` : '/',
+  base: process.env.VITE_PLUGIN_URL ? `${process.env.VITE_PLUGIN_URL}/` : './',
   // monacoAssetsPlugin stages public/monaco/vs (the self-hosted Monaco build the script editors
   // load — see src/lib/monaco.ts). It is a plugin rather than a `package.json` step so that every
   // Vite entry point gets it, including the Cypress component dev server, which CI starts directly.
@@ -80,7 +80,6 @@ export default defineConfig({
     cssCodeSplit: true,
     outDir: 'build',
     sourcemap: false,
-    emptyOutDir: false,
     lib: {
       entry: 'src/index.tsx',
       name: 'fia',

@@ -6,14 +6,35 @@ import React from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
-import BackgroundImage from '../images/background.jpg?no-inline';
 import Decal1Svg from '../images/decal1.svg?raw';
 import Decal2DarkSvg from '../images/decal2-dark.svg?raw';
 import Decal2DarkHCSvg from '../images/decal2-darkhc.svg?raw';
 import Decal2Svg from '../images/decal2.svg?raw';
-import FacilityImage from '../images/facility.jpg?no-inline';
-import GreenSwirl1Image from '../images/green-swirl1.png?no-inline';
-import GreenSwirl2Image from '../images/green-swirl2.png?no-inline';
+
+import type { SystemStyleObject } from '@mui/system';
+
+type ResponsiveImage = { avif: string; url: string };
+
+const BackgroundImage: ResponsiveImage = {
+  avif: new URL('../images/background-hero.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/background-hero.webp?no-inline', import.meta.url).href,
+};
+const MobileBackgroundImage: ResponsiveImage = {
+  avif: new URL('../images/background-mobile.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/background-mobile.webp?no-inline', import.meta.url).href,
+};
+const FacilityImage: ResponsiveImage = {
+  avif: new URL('../images/facility.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/facility.webp?no-inline', import.meta.url).href,
+};
+const GreenSwirl1Image: ResponsiveImage = {
+  avif: new URL('../images/green-swirl1.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/green-swirl1.webp?no-inline', import.meta.url).href,
+};
+const GreenSwirl2Image: ResponsiveImage = {
+  avif: new URL('../images/green-swirl2.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/green-swirl2.webp?no-inline', import.meta.url).href,
+};
 
 // ?raw on SVGs tells Vite to skip the URL/file handling and instead give
 // the file contents as a plain string at build time
@@ -23,6 +44,17 @@ const Decal1Image = svgToDataUri(Decal1Svg);
 const Decal2Image = svgToDataUri(Decal2Svg);
 const Decal2DarkImage = svgToDataUri(Decal2DarkSvg);
 const Decal2DarkHCImage = svgToDataUri(Decal2DarkHCSvg);
+
+function imageBackground({ avif, url }: ResponsiveImage, overlay?: string): SystemStyleObject<Theme> {
+  const fallbackUrl = `url(${url})`;
+  const layers = overlay ? `, url(${overlay})` : '';
+  return {
+    backgroundImage: fallbackUrl + layers,
+    '@supports (background-image: image-set(url("image.avif") type("image/avif")))': {
+      backgroundImage: `image-set(url(${avif}) type("image/avif"), ${fallbackUrl} type("image/webp"))${layers}`,
+    },
+  };
+}
 
 const backgroundTitleStyles = {
   color: '#FFFFFF',
@@ -106,17 +138,18 @@ const Homepage = (): React.ReactElement => {
 
   return (
     <div id="fia-homepage">
-      <div
-        style={{
-          backgroundImage: `url(${BackgroundImage})`,
+      <Box
+        sx={{
+          ...imageBackground(isViewportMdOrLager ? BackgroundImage : MobileBackgroundImage),
           backgroundPosition: 'center 40%',
+          backgroundSize: isViewportMdOrLager ? 'auto' : 'cover',
           width: '100%',
           height: 250,
         }}
       >
-        <div
-          style={{
-            backgroundImage: `url(${GreenSwirl1Image}), url(${Decal1Image})`,
+        <Box
+          sx={{
+            ...imageBackground(GreenSwirl1Image, Decal1Image),
             backgroundRepeat: 'no-repeat',
             backgroundPosition: 'top left, top right',
             width: '100%',
@@ -142,8 +175,8 @@ const Homepage = (): React.ReactElement => {
               </Trans>
             </Typography>
           </Box>
-        </div>
-      </div>
+        </Box>
+      </Box>
       <Box
         sx={{
           transform: 'translate(0px, -20px)',
@@ -185,8 +218,8 @@ const Homepage = (): React.ReactElement => {
                 </PaperDescription>
                 <Box marginTop="16px" marginBottom="8px">
                   <Button
-                    style={{
-                      backgroundImage: `url(${GreenSwirl1Image})`,
+                    sx={{
+                      ...imageBackground(GreenSwirl1Image),
                       backgroundRepeat: 'no-repeat',
                       backgroundPosition: 'top left',
                       backgroundSize: '100%',
@@ -209,9 +242,9 @@ const Homepage = (): React.ReactElement => {
                   md: 6,
                 }}
               >
-                <div
-                  style={{
-                    backgroundImage: `url(${FacilityImage})`,
+                <Box
+                  sx={{
+                    ...imageBackground(FacilityImage),
                     backgroundRepeat: 'no-repeat',
                     backgroundPosition: 'bottom right',
                     backgroundSize: 'cover',
@@ -225,7 +258,7 @@ const Homepage = (): React.ReactElement => {
                     decal2DarkImage={Decal2DarkImage}
                     decal2DarkHCImage={Decal2DarkHCImage}
                   />
-                </div>
+                </Box>
               </Grid>
             )}
           </Grid>
@@ -238,9 +271,9 @@ const Homepage = (): React.ReactElement => {
             }}
           >
             <Paper sx={{ ...paperStyles, backgroundColor: '#003088' }} elevation={1}>
-              <div
-                style={{
-                  backgroundImage: `url(${GreenSwirl2Image})`,
+              <Box
+                sx={{
+                  ...imageBackground(GreenSwirl2Image),
                   backgroundRepeat: 'no-repeat',
                   backgroundPosition: 'top right',
                   backgroundSize: 'auto 100%',
@@ -263,7 +296,7 @@ const Homepage = (): React.ReactElement => {
                     </Button>
                   </Box>
                 </Box>
-              </div>
+              </Box>
             </Paper>
           </Grid>
           <Grid

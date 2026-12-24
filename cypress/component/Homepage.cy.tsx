@@ -30,7 +30,7 @@ describe('Homepage Component Tests', () => {
       .should('exist')
       .and('have.css', 'backgroundImage')
       .and((url) => {
-        expect(url).to.match(/background.*\.jpg/);
+        expect(url).to.match(/background.*\.(avif|webp)/);
       });
   });
 

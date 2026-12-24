@@ -674,6 +674,39 @@ So when an editor hangs in this setup, check in this order — all three are doa
    file it does not have.
 3. The same path on port 5001, which should be `application/javascript`.
 
+### Image assets
+
+There is intentionally **no build-time image-optimisation pipeline** (and no `sharp` dependency): static
+images change rarely, and avoiding build-time transcoding keeps `yarn build`, CI, and
+`container/scigateway.dockerfile` fast and decoupled from frontend dependencies. Whenever you add or
+replace an image:
+
+- **Prefer SVG for logos, icons, and vector decals** (e.g. `src/images/fia-*-text-logo.svg`,
+  `src/images/decal*.svg`).
+- **Commit pre-optimised `.avif` + `.webp` pairs for raster images** — do not commit raw, unoptimised
+  PNG/JPEG screenshots or photos. Convert them once locally (for example with `avifenc`/`cwebp`,
+  `ffmpeg`, or a one-off script — without adding encoder packages to `package.json`) and remove the
+  raw source or superseded files:
+  - Instrument cards (`src/images/instruments/`): max width `600px` (`4:2:0` chroma).
+  - Homepage feature/hero backgrounds (`src/images/`): max width `2000px` desktop / `960px` mobile for
+    full-width heroes, `1200px` for half-width photos (`4:2:0` chroma).
+  - SciGateway Help screenshots (`container/images/`): max width `1800px` with `4:4:4` chroma (higher
+    quality so UI text stays crisp).
+- **Plugin images (`src/images/`)**:
+  - Reference both files with `new URL('../images/<name>.{avif,webp}?no-inline', import.meta.url).href`
+    (see `src/lib/instrumentData.ts`, `src/pages/Homepage.tsx`, and `src/routes.tsx`) so Vite emits
+    external assets into `build/images/` and resolves them from the plugin's own origin.
+  - Render `<picture><source srcSet={avif} type="image/avif" /><img src={webp} ... /></picture>` for
+    `<img>` elements (`src/pages/Instruments.tsx`) and `image-set(...)` behind `@supports` for CSS
+    backgrounds (`imageBackground()` in `src/pages/Homepage.tsx`).
+- **SciGateway Help images (`container/images/` & `container/default.json`)**:
+  - Wrap each Help image in `<picture><source type='image/avif' srcset='/res/images/<name>.avif'><img src='/res/images/<name>.webp' ...></picture>`
+    and verify every `/res/images/...` path exists on disk.
+  - Delete any image from `container/images/` that is no longer referenced in `container/default.json`
+    (or `src/`, e.g. `monkey.webp`) — `container/scigateway.dockerfile` copies the directory verbatim.
+- Both `container/frontend.dockerfile` (via `container/frontend-mime.conf`) and
+  `container/scigateway.dockerfile` already configure `.avif` and `.webp` MIME types.
+
 ## Keeping this document up to date
 
 If a change you make would make any information in this `AGENTS.md` inaccurate or incomplete —

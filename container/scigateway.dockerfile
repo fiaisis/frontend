@@ -7,6 +7,9 @@ USER root
 # Brand the default tab title and load FIA's host page title handler.
 RUN sed -i -e 's|<title>SciGateway</title>|<title>FIA</title><script defer src="/scigateway-page-title.js"></script>|' index.html
 
+RUN printf '%s\n' '' 'AddType image/avif .avif' 'AddType image/webp .webp' \
+    'SetEnvIfNoCase Request_URI "[.](avif|webp)$" no-gzip' >> /usr/local/apache2/conf/httpd.conf
+
 USER www-data
 
 COPY --chown=www-data:www-data settings.json ./settings.json

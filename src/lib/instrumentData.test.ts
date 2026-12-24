@@ -59,7 +59,9 @@ describe('instrumentData', () => {
     expect(instrumentsWithImages.length).toBeGreaterThan(0);
     instrumentsWithImages.forEach((inst) => {
       expect(inst.image?.url).toBeDefined();
-      expect(inst.image?.url).toMatch(/\.(jpg|jpeg|png)(\?.*)?$/);
+      expect(inst.image?.url).toMatch(/\.webp(\?.*)?$/);
+      expect(inst.image?.avif).toBeDefined();
+      expect(inst.image?.avif).toMatch(/\.avif(\?.*)?$/);
     });
   });
 });
