@@ -2,10 +2,12 @@ import { Box, Stack, Typography } from '@mui/material';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { mount } from 'cypress/react';
 import React from 'react';
+import { MemoryRouter, Route } from 'react-router-dom';
 
 import LiveDataProcessorStatus from '../../src/components/experimentViewer/LiveDataProcessorStatus';
 import { getJobTableChromeColors } from '../../src/components/jobs/constants';
 import { LiveDataProcessorState } from '../../src/lib/plottingServiceAPI';
+import LiveData from '../../src/pages/LiveData';
 
 const makeState = (overrides: Partial<LiveDataProcessorState>): LiveDataProcessorState => ({
   state: 'real_time',
@@ -150,5 +152,35 @@ describe('LiveDataProcessorStatus', () => {
     cy.contains('[role="status"]', 'Real-time').should('be.visible');
     cy.contains('[role="status"]', 'Idle').should('be.visible');
     cy.screenshot('live-data-processor-states-dark', { capture: 'viewport' });
+  });
+
+  it('renders a single processor status badge in context on the LiveData page', () => {
+    cy.viewport(1280, 760);
+    const liveState = makeState({
+      state: 'real_time',
+      lag_seconds: 0.4,
+      updated_at: new Date().toISOString(),
+    });
+
+    cy.intercept('GET', '**/live-data/instruments', ['MARI', 'MERLIN']).as('getInstruments');
+    cy.intercept('GET', '**/live-data/MERLIN/status', liveState).as('getStatus');
+    cy.intercept('GET', '**/live/live-data/MERLIN/files', ['MERLIN00075560_live.nxs', 'MERLIN00075560_ei25.nxs']).as(
+      'getFiles'
+    );
+
+    mount(
+      <ThemeProvider theme={createTheme({ palette: { mode: 'light' } })}>
+        <MemoryRouter initialEntries={['/live-data/MERLIN']}>
+          <Route path="/live-data/:instrumentName?">
+            <LiveData />
+          </Route>
+        </MemoryRouter>
+      </ThemeProvider>
+    );
+
+    cy.wait('@getStatus');
+    cy.contains('[role="status"]', 'Real-time').should('be.visible');
+    cy.get('[data-testid="live-data-active-run"]').should('contain', 'MERLIN00075560');
+    cy.screenshot('live-data-page-context', { capture: 'viewport' });
   });
 });
