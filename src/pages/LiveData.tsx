@@ -4,7 +4,6 @@ import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import {
   Alert,
   Box,
-  Chip,
   CircularProgress,
   Link as MuiLink,
   List,
@@ -19,6 +18,7 @@ import { jwtDecode } from 'jwt-decode';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useHistory, useParams } from 'react-router-dom';
 
+import LiveDataProcessorStatus from '../components/experimentViewer/LiveDataProcessorStatus';
 import Viewer2D from '../components/experimentViewer/Viewer2D';
 import { getJobTableChromeColors, JOB_TABLE_TOOLBAR_CONTROL_HEIGHT } from '../components/jobs/constants';
 import InstrumentSelector from '../components/jobs/InstrumentSelector';
@@ -32,12 +32,11 @@ import { fetchLiveDataFiles, fetchLiveDataInstruments } from '../lib/plottingSer
 import { outputFilter } from '../lib/types';
 import { useAvailablePluginHeight } from '../lib/useAvailablePluginHeight';
 import { useLiveDataSSE } from '../lib/useLiveDataSSE';
+import { useLiveDataStatus } from '../lib/useLiveDataStatus';
 
 const LiveData: React.FC = (): JSX.Element => {
   const theme = useTheme();
   const viewerChrome = getJobTableChromeColors(theme.palette.mode);
-  const connectedColor = theme.palette.mode === 'dark' ? theme.palette.success.light : theme.palette.success.dark;
-  const disconnectedColor = theme.palette.mode === 'dark' ? theme.palette.error.light : theme.palette.error.dark;
   const { rootRef, availableHeight } = useAvailablePluginHeight();
   const { instrumentName } = useParams<{ instrumentName?: string }>();
   const selectedInstrument = instrumentName
@@ -90,7 +89,11 @@ const LiveData: React.FC = (): JSX.Element => {
 
   // SSE connection
   const { isConnected, directory, changedFile, error: sseError } = useLiveDataSSE(selectedInstrument, true);
-  const connectionColor = isConnected ? connectedColor : disconnectedColor;
+
+  // Processor status polling
+  const { status: processorStatus, isStale: isStatusStale } = useLiveDataStatus(selectedInstrument, {
+    refreshTrigger: changedFile,
+  });
 
   // Build full file path using directory from SSE and selected file
   const selectedFilePath = selectedInstrument && directory && selectedFile ? `${directory}/${selectedFile}` : null;
@@ -244,23 +247,10 @@ const LiveData: React.FC = (): JSX.Element => {
         separateControls
         status={
           selectedInstrument && (
-            <Chip
-              label={isConnected ? 'Connected' : 'Disconnected'}
-              color={isConnected ? 'success' : 'error'}
-              size="small"
-              variant="outlined"
-              role="status"
-              sx={{
-                flex: '0 0 auto',
-                width: 120,
-                minHeight: JOB_TABLE_TOOLBAR_CONTROL_HEIGHT,
-                borderRadius: 0,
-                borderColor: alpha(connectionColor, 0.5),
-                backgroundColor: alpha(connectionColor, 0.08),
-                color: connectionColor,
-                fontWeight: 500,
-                '& .MuiChip-label': { px: 1.5 },
-              }}
+            <LiveDataProcessorStatus
+              status={processorStatus}
+              isStale={isStatusStale}
+              isFileStreamConnected={isConnected}
             />
           )
         }
