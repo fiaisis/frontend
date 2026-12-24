@@ -246,21 +246,24 @@ const Instruments: React.FC = () => {
                     }}
                   >
                     {instrument.image && (
-                      <Box
-                        component="img"
-                        src={instrument.image.url}
-                        alt={instrument.image.alt}
-                        loading="lazy"
-                        sx={{
-                          display: 'block',
-                          width: '100%',
-                          aspectRatio: '16 / 9',
-                          objectFit: 'cover',
-                          backgroundColor: instrumentChrome.header,
-                          borderBottom: `1px solid ${instrumentChrome.border}`,
-                          flex: '0 0 auto',
-                        }}
-                      />
+                      <Box component="picture" sx={{ display: 'block', flex: '0 0 auto' }}>
+                        {instrument.image.avif && <source srcSet={instrument.image.avif} type="image/avif" />}
+                        <Box
+                          component="img"
+                          src={instrument.image.fallback}
+                          alt={instrument.image.alt}
+                          loading="lazy"
+                          sx={{
+                            display: 'block',
+                            width: '100%',
+                            aspectRatio: '16 / 9',
+                            objectFit: 'cover',
+                            backgroundColor: instrumentChrome.header,
+                            borderBottom: `1px solid ${instrumentChrome.border}`,
+                            flex: '0 0 auto',
+                          }}
+                        />
+                      </Box>
                     )}
 
                     <Box
