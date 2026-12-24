@@ -7,12 +7,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import LiveData from './LiveData';
 import { instruments } from '../lib/instrumentData';
-import { fetchLiveDataFiles, fetchLiveDataInstruments } from '../lib/plottingServiceAPI';
+import { fetchLiveDataFiles, fetchLiveDataInstruments, fetchLiveDataStatus } from '../lib/plottingServiceAPI';
 import { useLiveDataSSE } from '../lib/useLiveDataSSE';
 
 vi.mock('../lib/plottingServiceAPI', () => ({
   fetchLiveDataFiles: vi.fn(),
   fetchLiveDataInstruments: vi.fn(),
+  fetchLiveDataStatus: vi.fn(),
 }));
 
 vi.mock('../lib/useLiveDataSSE', () => ({
@@ -51,6 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(fetchLiveDataInstruments).mockResolvedValue(['MARI', 'MERLIN']);
   vi.mocked(fetchLiveDataFiles).mockResolvedValue([]);
+  vi.mocked(fetchLiveDataStatus).mockResolvedValue(null);
 });
 
 afterEach(cleanup);
@@ -166,4 +168,35 @@ test('ignores an old file response after navigating back to the generic page', a
   expect(screen.queryByText('old-mari.nxs')).not.toBeInTheDocument();
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
   expect(screen.getByTestId('live-viewer')).toHaveTextContent('Select an instrument to view live data');
+});
+
+test('displays processor state badge and active run name/title from status API', async () => {
+  vi.mocked(fetchLiveDataStatus).mockResolvedValue({
+    state: 'catching_up',
+    instrument: 'MERLIN',
+    run_name: 'MERLIN00075560',
+    run_title: 'Vanadium standard Ei=25meV',
+    run_start_timestamp: '2026-11-26 09:54:39',
+    run_start_time_ms: 1795686879000,
+    updated_at: new Date().toISOString(),
+    lag_seconds: 42.3,
+    event_count: 1245000,
+    last_reduction_at: new Date().toISOString(),
+    detail: null,
+  });
+
+  renderLiveData('/live-data/MERLIN');
+
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Catching up · 42s'));
+  expect(screen.getByTestId('live-data-active-run')).toHaveTextContent('MERLIN00075560');
+  expect(screen.getByTestId('live-data-active-run')).toHaveTextContent('Vanadium standard Ei=25meV');
+});
+
+test('falls back to file stream connection label when processor status is unavailable', async () => {
+  vi.mocked(fetchLiveDataStatus).mockResolvedValue(null);
+
+  renderLiveData('/live-data/MERLIN');
+
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Disconnected'));
+  expect(screen.queryByTestId('live-data-active-run')).not.toBeInTheDocument();
 });

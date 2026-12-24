@@ -28,6 +28,31 @@ const isErrorDataset = (path: string): boolean => {
   return lowerPath.includes('error') || lowerPath.includes('err');
 };
 
+export type LiveDataProcessorStateName =
+  | 'waiting_for_run'
+  | 'initializing_workspace'
+  | 'catching_up'
+  | 'real_time'
+  | 'idle'
+  | 'reducing'
+  | 'shutting_down'
+  | 'error'
+  | (string & {});
+
+export interface LiveDataProcessorState {
+  state: LiveDataProcessorStateName;
+  instrument: string;
+  run_name: string | null;
+  run_title: string | null;
+  run_start_timestamp: string | null;
+  run_start_time_ms: number | null;
+  updated_at: string | null;
+  lag_seconds: number | null;
+  event_count: number | null;
+  last_reduction_at: string | null;
+  detail: string | null;
+}
+
 /**
  * Fetch list of instruments that support live data from the FIA API
  * @returns Promise with list of instrument names
@@ -40,6 +65,20 @@ export const fetchLiveDataInstruments = async (): Promise<string[]> => {
     console.error('Error fetching live data instruments:', error);
     throw error;
   }
+};
+
+/**
+ * Fetch the live-data processor state snapshot for an instrument from the FIA API
+ * @param instrument - The instrument name
+ * @param signal - Optional AbortSignal to cancel the request
+ * @returns Promise with processor state or null if unavailable
+ */
+export const fetchLiveDataStatus = async (
+  instrument: string,
+  signal?: AbortSignal
+): Promise<LiveDataProcessorState | null> => {
+  const response = await fiaApi.get<LiveDataProcessorState | null>(`/live-data/${instrument}/status`, { signal });
+  return response.data ?? null;
 };
 
 /**
