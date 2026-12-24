@@ -16,6 +16,8 @@ import FacilityImage from '../images/facility.jpg?fia-image=facility';
 import GreenSwirl1Image from '../images/green-swirl1.png?fia-image=decoration';
 import GreenSwirl2Image from '../images/green-swirl2.png?fia-image=decoration';
 
+import type { SystemStyleObject } from '@mui/system';
+
 // ?raw on SVGs tells Vite to skip the URL/file handling and instead give
 // the file contents as a plain string at build time
 const svgToDataUri = (svg: string): string => `data:image/svg+xml,${encodeURIComponent(svg)}`;
@@ -25,7 +27,7 @@ const Decal2Image = svgToDataUri(Decal2Svg);
 const Decal2DarkImage = svgToDataUri(Decal2DarkSvg);
 const Decal2DarkHCImage = svgToDataUri(Decal2DarkHCSvg);
 
-function imageBackground({ avif, url }: FiaImageAsset, overlay?: string) {
+function imageBackground({ avif, url }: FiaImageAsset, overlay?: string): SystemStyleObject<Theme> {
   const fallbackUrl = `url(${url})`;
   const layers = overlay ? `, url(${overlay})` : '';
   return {
