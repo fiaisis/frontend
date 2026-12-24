@@ -17,11 +17,14 @@ vi.mock('@h5web/lib', () => ({
       Colourbar range
     </button>
   ),
-  HeatmapVis: () => <div data-testid="heatmap" />,
   RgbVis: () => <div data-testid="rgb-image" />,
   ScaleType: { Linear: 'linear' },
   Toolbar: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useSafeDomain: (domain: [number, number]) => [domain],
+}));
+
+vi.mock('../components/imat/ImatStackPlot', () => ({
+  default: () => <div data-testid="heatmap" />,
 }));
 
 vi.mock('../components/imat/ImatStackJobTree', () => ({
@@ -221,7 +224,7 @@ describe('IMATViewer stack selection', () => {
     expect(screen.getByText('Select a stack to view its images')).toBeInTheDocument();
     const toolbar = screen.getByRole('group', { name: 'Stack viewer controls' });
     expect(toolbar).toBeInTheDocument();
-    expect(screen.getByText('Image 0 of 0')).toBeInTheDocument();
+    expect(screen.queryByText('Image 0 of 0')).not.toBeInTheDocument();
     expect(screen.getByRole('slider', { name: 'Stack image' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'fit' })).toBeDisabled();
     expect(screen.getByTestId('domain-widget')).toBeDisabled();
@@ -244,7 +247,7 @@ describe('IMATViewer stack selection', () => {
     expect(screen.getByTestId('location').textContent).toBe(path);
     expect(screen.queryByTestId('heatmap')).not.toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Stack viewer controls' })).toBe(toolbar);
-    expect(screen.getByText('Image 0 of 0')).toBeInTheDocument();
+    expect(screen.queryByText('Image 0 of 0')).not.toBeInTheDocument();
     expect(screen.getByRole('slider', { name: 'Stack image' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'fit' })).toBeDisabled();
     expect(screen.getByTestId('domain-widget')).toBeDisabled();
@@ -269,6 +272,75 @@ describe('IMATViewer stack selection', () => {
     expect(await screen.findByTestId('heatmap')).toBeInTheDocument();
   });
 
+  test('keeps the loading indicator visible between listing a stack and displaying its first image', async () => {
+    const user = userEvent.setup();
+    const renderedText: string[] = [];
+    let finishList!: (response: { data: string[] }) => void;
+    const listing = new Promise<{ data: string[] }>((resolve) => {
+      finishList = resolve;
+    });
+    let finishImage!: () => void;
+    const imageReady = new Promise<void>((resolve) => {
+      finishImage = resolve;
+    });
+    const responds = vi.mocked(h5Api.get).getMockImplementation()!;
+    vi.mocked(h5Api.get).mockImplementation(async (url, options) => {
+      if (url === '/imat/list-images') return listing;
+      if (url === '/imat/image') await imageReady;
+      return responds(url, options);
+    });
+    render(
+      <MemoryRouter initialEntries={['/reduction-history/IMAT/stack-viewer']}>
+        <React.Profiler id="stack-loading" onRender={() => renderedText.push(document.body.textContent ?? '')}>
+          <IMATViewer mode="stack" showNav={false} />
+        </React.Profiler>
+      </MemoryRouter>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Select another stack' }));
+    expect(screen.getByRole('progressbar', { name: 'Loading stack image' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'fit' })).toBeDisabled();
+
+    await act(async () => finishList({ data: ['frame-1.tif'] }));
+    expect(screen.getByRole('progressbar', { name: 'Loading stack image' })).toBeVisible();
+    await waitFor(() =>
+      expect(h5Api.get).toHaveBeenCalledWith('/imat/image', expect.objectContaining({ responseType: 'arraybuffer' }))
+    );
+    expect(screen.getByRole('progressbar', { name: 'Loading stack image' })).toBeVisible();
+
+    await act(async () => finishImage());
+    expect(await screen.findByTestId('heatmap')).toBeVisible();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(renderedText.join('\n')).not.toMatch(/No images found|No image available|Loading stack images/);
+  });
+
+  test.each(['empty', 'failed'] as const)(
+    'shows the %s list result without leaving a loading indicator',
+    async (result) => {
+      const user = userEvent.setup();
+      const responds = vi.mocked(h5Api.get).getMockImplementation()!;
+      vi.mocked(h5Api.get).mockImplementation(async (url, options) => {
+        if (url === '/imat/list-images') {
+          if (result === 'failed') throw new Error('offline');
+          return { data: [] };
+        }
+        return responds(url, options);
+      });
+      renderViewer('/reduction-history/IMAT/stack-viewer');
+      await user.click(screen.getByRole('button', { name: 'Select another stack' }));
+
+      expect(
+        await screen.findByText(
+          result === 'empty' ? 'No images found in this job stack.' : 'Failed to list images in stack'
+        )
+      ).toBeVisible();
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      for (const name of ['fit', '25%', '50%', '75%', '100%']) {
+        expect(screen.getByRole('button', { name })).toBeDisabled();
+      }
+    }
+  );
+
   test.each(['search', 'output link'])(
     'clears a displayed stack selected through %s and leaves it cleared after reload',
     async (source) => {
@@ -284,7 +356,7 @@ describe('IMATViewer stack selection', () => {
       await user.click(screen.getByRole('button', { name: 'Clear' }));
       expect(screen.queryByTestId('heatmap')).not.toBeInTheDocument();
       expect(screen.getByText('Select a stack to view its images')).toBeVisible();
-      expect(screen.getByText('Image 0 of 0')).toBeVisible();
+      expect(screen.queryByText('Image 0 of 0')).not.toBeInTheDocument();
       expect(screen.getByRole('slider', { name: 'Stack image' })).toBeDisabled();
       expect(screen.getByTestId('domain-widget')).toBeDisabled();
       const clearedPath = screen.getByTestId('location').textContent!;
@@ -335,7 +407,7 @@ describe('IMATViewer stack selection', () => {
       });
       expect(screen.getByText('Selected job: none')).toBeVisible();
       expect(screen.queryByTestId('heatmap')).not.toBeInTheDocument();
-      expect(screen.getByText('Image 0 of 0')).toBeVisible();
+      expect(screen.queryByText('Image 0 of 0')).not.toBeInTheDocument();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
       expect(screen.getByTestId('location')).not.toHaveTextContent('jobId=');
@@ -511,13 +583,18 @@ describe('IMATViewer 2D | 3D toggle', () => {
     expect(window.localStorage.getItem('fia.imat.viewerMode')).toBe('3d');
   });
 
-  test('switching back to 2D stops showing the volume and updates the URL', async () => {
+  test('switching back to 2D restores the selected image size and updates the URL', async () => {
     const user = userEvent.setup();
     renderViewer('/reduction-history/IMAT/stack-viewer?jobId=2&experiment=2222');
     await selectStack(user);
 
+    await user.click(screen.getByRole('button', { name: '75%' }));
     await user.click(screen.getByRole('button', { name: '3D' }));
     await screen.findByTestId('volume-panel');
+    expect(screen.queryByRole('group', { name: 'viewer size' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Image 1 of 2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('domain-widget')).not.toBeInTheDocument();
+    expect(screen.queryByRole('slider', { name: 'Stack image' })).not.toBeInTheDocument();
 
     // The toggle at the top is the only way out of the volume, so it has to carry the way back as well as the
     // way in - including clearing `view=3d`, which is what makes a shared URL honest.
@@ -525,6 +602,10 @@ describe('IMATViewer 2D | 3D toggle', () => {
 
     expect(screen.queryByTestId('volume-panel')).not.toBeInTheDocument();
     expect(screen.getByTestId('heatmap')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '75%' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Image 1 of 2')).toBeVisible();
+    expect(screen.getByTestId('domain-widget')).toBeEnabled();
+    expect(screen.getByTestId('location')).toHaveTextContent('viewerSize=large');
     expect(screen.getByTestId('location').textContent).not.toContain('view=3d');
   });
 
