@@ -69,8 +69,7 @@
     "build": "vite build",
     "build:standalone": "cross-env BUNDLE_REACT=true vite build",
     "preview": "vite preview --port 5001",
-    "test": "yarn test:assets && vitest run --coverage",
-    "test:assets": "node --test scripts/*.test.mjs",
+    "test": "vitest run --coverage",
     "test:watch": "vitest",
     "serve:build": "yarn build && vite preview --port 5001",
     "serve:backend": "node server/server.js",
@@ -120,7 +119,6 @@
     "lint-staged": "17.1.0",
     "prettier": "3.9.5",
     "serve": "14.2.6",
-    "sharp": "0.34.5",
     "vite": "^6.4.6",
     "vitest": "^4.1.11"
   },

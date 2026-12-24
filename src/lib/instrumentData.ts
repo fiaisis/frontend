@@ -1,41 +1,155 @@
-import alfImage from '../images/instruments/alf.jpg?fia-image=instrument';
-import argusImage from '../images/instruments/argus.jpg?fia-image=instrument';
-import chipirImage from '../images/instruments/chipir.jpg?fia-image=instrument';
-import chronusImage from '../images/instruments/chronus.jpg?fia-image=instrument';
-import crispImage from '../images/instruments/crisp.jpg?fia-image=instrument';
-import emuImage from '../images/instruments/emu.jpg?fia-image=instrument';
-import enginxImage from '../images/instruments/enginx.jpg?fia-image=instrument';
-import gemImage from '../images/instruments/gem.jpg?fia-image=instrument';
-import hifiImage from '../images/instruments/hifi.jpg?fia-image=instrument';
-import hrpdImage from '../images/instruments/hrpd.jpg?fia-image=instrument';
-import imatImage from '../images/instruments/imat.jpg?fia-image=instrument';
-import inesImage from '../images/instruments/ines.jpg?fia-image=instrument';
-import interImage from '../images/instruments/inter.jpg?fia-image=instrument';
-import irisImage from '../images/instruments/iris.jpg?fia-image=instrument';
-import larmorImage from '../images/instruments/larmor.jpg?fia-image=instrument';
-import letImage from '../images/instruments/let.jpg?fia-image=instrument';
-import loqImage from '../images/instruments/loq.png?fia-image=instrument';
-import mapsImage from '../images/instruments/maps.jpg?fia-image=instrument';
-import mariImage from '../images/instruments/mari.jpg?fia-image=instrument';
-import merlinImage from '../images/instruments/merlin.jpg?fia-image=instrument';
-import musrImage from '../images/instruments/musr.jpg?fia-image=instrument';
-import muxImage from '../images/instruments/mux.jpg?fia-image=instrument';
-import nileImage from '../images/instruments/nile.jpg?fia-image=instrument';
-import nimrodImage from '../images/instruments/nimrod.png?fia-image=instrument';
-import offspecImage from '../images/instruments/offspec.jpg?fia-image=instrument';
-import osirisImage from '../images/instruments/osiris.png?fia-image=instrument';
-import pearlImage from '../images/instruments/pearl.jpg?fia-image=instrument';
-import polarisImage from '../images/instruments/polaris.jpeg?fia-image=instrument';
-import polrefImage from '../images/instruments/polref.jpg?fia-image=instrument';
-import rfMusrImage from '../images/instruments/rf-musr.jpg?fia-image=instrument';
-import sandalsImage from '../images/instruments/sandals.jpg?fia-image=instrument';
-import sans2dImage from '../images/instruments/sans2d.jpg?fia-image=instrument';
-import surfImage from '../images/instruments/surf.png?fia-image=instrument';
-import sxdImage from '../images/instruments/sxd.jpg?fia-image=instrument';
-import toscaImage from '../images/instruments/tosca.png?fia-image=instrument';
-import vesuvioImage from '../images/instruments/vesuvio.jpg?fia-image=instrument';
-import wishImage from '../images/instruments/wish.jpg?fia-image=instrument';
-import zoomImage from '../images/instruments/zoom.jpg?fia-image=instrument';
+const alfImage = {
+  avif: new URL('../images/instruments/alf.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/alf.webp?no-inline', import.meta.url).href,
+};
+const argusImage = {
+  avif: new URL('../images/instruments/argus.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/argus.webp?no-inline', import.meta.url).href,
+};
+const chipirImage = {
+  avif: new URL('../images/instruments/chipir.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/chipir.webp?no-inline', import.meta.url).href,
+};
+const chronusImage = {
+  avif: new URL('../images/instruments/chronus.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/chronus.webp?no-inline', import.meta.url).href,
+};
+const crispImage = {
+  avif: new URL('../images/instruments/crisp.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/crisp.webp?no-inline', import.meta.url).href,
+};
+const emuImage = {
+  avif: new URL('../images/instruments/emu.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/emu.webp?no-inline', import.meta.url).href,
+};
+const enginxImage = {
+  avif: new URL('../images/instruments/enginx.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/enginx.webp?no-inline', import.meta.url).href,
+};
+const gemImage = {
+  avif: new URL('../images/instruments/gem.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/gem.webp?no-inline', import.meta.url).href,
+};
+const hifiImage = {
+  avif: new URL('../images/instruments/hifi.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/hifi.webp?no-inline', import.meta.url).href,
+};
+const hrpdImage = {
+  avif: new URL('../images/instruments/hrpd.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/hrpd.webp?no-inline', import.meta.url).href,
+};
+const imatImage = {
+  avif: new URL('../images/instruments/imat.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/imat.webp?no-inline', import.meta.url).href,
+};
+const inesImage = {
+  avif: new URL('../images/instruments/ines.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/ines.webp?no-inline', import.meta.url).href,
+};
+const interImage = {
+  avif: new URL('../images/instruments/inter.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/inter.webp?no-inline', import.meta.url).href,
+};
+const irisImage = {
+  avif: new URL('../images/instruments/iris.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/iris.webp?no-inline', import.meta.url).href,
+};
+const larmorImage = {
+  avif: new URL('../images/instruments/larmor.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/larmor.webp?no-inline', import.meta.url).href,
+};
+const letImage = {
+  avif: new URL('../images/instruments/let.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/let.webp?no-inline', import.meta.url).href,
+};
+const loqImage = {
+  avif: new URL('../images/instruments/loq.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/loq.webp?no-inline', import.meta.url).href,
+};
+const mapsImage = {
+  avif: new URL('../images/instruments/maps.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/maps.webp?no-inline', import.meta.url).href,
+};
+const mariImage = {
+  avif: new URL('../images/instruments/mari.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/mari.webp?no-inline', import.meta.url).href,
+};
+const merlinImage = {
+  avif: new URL('../images/instruments/merlin.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/merlin.webp?no-inline', import.meta.url).href,
+};
+const musrImage = {
+  avif: new URL('../images/instruments/musr.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/musr.webp?no-inline', import.meta.url).href,
+};
+const muxImage = {
+  avif: new URL('../images/instruments/mux.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/mux.webp?no-inline', import.meta.url).href,
+};
+const nileImage = {
+  avif: new URL('../images/instruments/nile.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/nile.webp?no-inline', import.meta.url).href,
+};
+const nimrodImage = {
+  avif: new URL('../images/instruments/nimrod.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/nimrod.webp?no-inline', import.meta.url).href,
+};
+const offspecImage = {
+  avif: new URL('../images/instruments/offspec.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/offspec.webp?no-inline', import.meta.url).href,
+};
+const osirisImage = {
+  avif: new URL('../images/instruments/osiris.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/osiris.webp?no-inline', import.meta.url).href,
+};
+const pearlImage = {
+  avif: new URL('../images/instruments/pearl.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/pearl.webp?no-inline', import.meta.url).href,
+};
+const polarisImage = {
+  avif: new URL('../images/instruments/polaris.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/polaris.webp?no-inline', import.meta.url).href,
+};
+const polrefImage = {
+  avif: new URL('../images/instruments/polref.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/polref.webp?no-inline', import.meta.url).href,
+};
+const rfMusrImage = {
+  avif: new URL('../images/instruments/rf-musr.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/rf-musr.webp?no-inline', import.meta.url).href,
+};
+const sandalsImage = {
+  avif: new URL('../images/instruments/sandals.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/sandals.webp?no-inline', import.meta.url).href,
+};
+const sans2dImage = {
+  avif: new URL('../images/instruments/sans2d.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/sans2d.webp?no-inline', import.meta.url).href,
+};
+const surfImage = {
+  avif: new URL('../images/instruments/surf.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/surf.webp?no-inline', import.meta.url).href,
+};
+const sxdImage = {
+  avif: new URL('../images/instruments/sxd.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/sxd.webp?no-inline', import.meta.url).href,
+};
+const toscaImage = {
+  avif: new URL('../images/instruments/tosca.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/tosca.webp?no-inline', import.meta.url).href,
+};
+const vesuvioImage = {
+  avif: new URL('../images/instruments/vesuvio.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/vesuvio.webp?no-inline', import.meta.url).href,
+};
+const wishImage = {
+  avif: new URL('../images/instruments/wish.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/wish.webp?no-inline', import.meta.url).href,
+};
+const zoomImage = {
+  avif: new URL('../images/instruments/zoom.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/instruments/zoom.webp?no-inline', import.meta.url).href,
+};
 
 export type InstrumentData = {
   id: number;

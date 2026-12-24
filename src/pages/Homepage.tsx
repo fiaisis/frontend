@@ -6,17 +6,35 @@ import React from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
-import BackgroundImage from '../images/background.jpg?fia-image=hero';
-import MobileBackgroundImage from '../images/background.jpg?fia-image=heroMobile';
 import Decal1Svg from '../images/decal1.svg?raw';
 import Decal2DarkSvg from '../images/decal2-dark.svg?raw';
 import Decal2DarkHCSvg from '../images/decal2-darkhc.svg?raw';
 import Decal2Svg from '../images/decal2.svg?raw';
-import FacilityImage from '../images/facility.jpg?fia-image=facility';
-import GreenSwirl1Image from '../images/green-swirl1.png?fia-image=decoration';
-import GreenSwirl2Image from '../images/green-swirl2.png?fia-image=decoration';
 
 import type { SystemStyleObject } from '@mui/system';
+
+type ResponsiveImage = { avif: string; url: string };
+
+const BackgroundImage: ResponsiveImage = {
+  avif: new URL('../images/background-hero.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/background-hero.webp?no-inline', import.meta.url).href,
+};
+const MobileBackgroundImage: ResponsiveImage = {
+  avif: new URL('../images/background-mobile.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/background-mobile.webp?no-inline', import.meta.url).href,
+};
+const FacilityImage: ResponsiveImage = {
+  avif: new URL('../images/facility.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/facility.webp?no-inline', import.meta.url).href,
+};
+const GreenSwirl1Image: ResponsiveImage = {
+  avif: new URL('../images/green-swirl1.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/green-swirl1.webp?no-inline', import.meta.url).href,
+};
+const GreenSwirl2Image: ResponsiveImage = {
+  avif: new URL('../images/green-swirl2.avif?no-inline', import.meta.url).href,
+  url: new URL('../images/green-swirl2.webp?no-inline', import.meta.url).href,
+};
 
 // ?raw on SVGs tells Vite to skip the URL/file handling and instead give
 // the file contents as a plain string at build time
@@ -27,16 +45,14 @@ const Decal2Image = svgToDataUri(Decal2Svg);
 const Decal2DarkImage = svgToDataUri(Decal2DarkSvg);
 const Decal2DarkHCImage = svgToDataUri(Decal2DarkHCSvg);
 
-function imageBackground({ avif, url }: FiaImageAsset, overlay?: string): SystemStyleObject<Theme> {
+function imageBackground({ avif, url }: ResponsiveImage, overlay?: string): SystemStyleObject<Theme> {
   const fallbackUrl = `url(${url})`;
   const layers = overlay ? `, url(${overlay})` : '';
   return {
     backgroundImage: fallbackUrl + layers,
-    ...(avif && {
-      '@supports (background-image: image-set(url("image.avif") type("image/avif")))': {
-        backgroundImage: `image-set(url(${avif}) type("image/avif"), ${fallbackUrl} type("image/webp"))${layers}`,
-      },
-    }),
+    '@supports (background-image: image-set(url("image.avif") type("image/avif")))': {
+      backgroundImage: `image-set(url(${avif}) type("image/avif"), ${fallbackUrl} type("image/webp"))${layers}`,
+    },
   };
 }
 

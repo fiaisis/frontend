@@ -142,10 +142,10 @@ Certain features of the frontend such as the help page are handled by files in S
 docker build . -t ghcr.io/fiaisis/frontend -f ./container/frontend.dockerfile
 ```
 
-#### To build the FIA-customised SciGateway image from the frontend repository root
+#### To build SciGateway (NOTE: the working directory needs to be in the container folder for this):
 
 ```bash
-docker build --platform linux/amd64 . -t ghcr.io/fiaisis/scigateway -f ./container/scigateway.dockerfile
+docker build --platform linux/amd64 . -t ghcr.io/fiaisis/scigateway -f ./scigateway.dockerfile
 ```
 
 #### To run the frontend container:
